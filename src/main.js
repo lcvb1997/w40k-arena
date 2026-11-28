@@ -13,7 +13,7 @@ import { Battle, GOAL, TEAM_NAME } from './battle.js';
 import { NameTags } from './nametags.js';
 import { Net } from './net.js';
 import { RemotePlayers, SEND_HZ } from './remote.js';
-import { initAudio, playHit, playKill, playShot, playReload, playStep, playVoice, voiceBusy, playMusic, stopMusic } from './audio.js';
+import { initAudio, playHit, playKill, playShot, playReload, playStep, playVoice, playVoiceAt, voiceBusy, playMusic, stopMusic } from './audio.js';
 
 const RES_H = 720; // altura interna (antes 288 = pixelado demais)
 
@@ -156,7 +156,7 @@ function enterMenu() {
   if (marine) { scene.remove(marine.root); scene.remove(marine.shadow); marine = null; }
   select.show(true);
   show('result', false); $('dead').classList.remove('show'); $('score').classList.remove('show'); $('hp').classList.remove('show');
-  show('menu', true); $('hud').classList.remove('show'); $('cross').classList.remove('show'); $('ammo').classList.remove('show');
+  show('menu', true); show('pause', false); $('hud').classList.remove('show'); $('cross').classList.remove('show'); $('ammo').classList.remove('show');
   lobbyShow(net.connected || (!!urlRoom && !roomOffered)); roomOffered = true; lobbyRender();
 }
 function startPlay() {
@@ -210,9 +210,14 @@ window.addEventListener('keydown', (e) => {
 });
 $('start').addEventListener('click', startPlay);
 
-document.addEventListener('pointerlockchange', () => {   // ESC solta o mouse: sem menu de pausa, só fecha a roda de comandos; clicar no jogo recaptura o mouse
-  if (document.pointerLockElement !== canvas && state === 'play' && wheel.open) wheelSet(false);
+// ESC solta o mouse: mostra os botões Resume / Change marine, mas o jogo NÃO pausa (state continua 'play').
+document.addEventListener('pointerlockchange', () => {
+  const locked = document.pointerLockElement === canvas;
+  if (state === 'play') show('pause', !locked);
+  if (!locked && wheel.open) wheelSet(false);
 });
+$('resume').addEventListener('click', () => { show('pause', false); canvas.requestPointerLock(); });
+$('change').addEventListener('click', () => { show('pause', false); enterMenu(); });
 canvas.addEventListener('click', () => {
   if (state === 'play' && document.pointerLockElement !== canvas) canvas.requestPointerLock();
 });
@@ -249,6 +254,7 @@ function wheelConfirm() {
   if (sel < 0) return;
   const loyal = CHAPTERS[chapterKey].side === 'loyalist';
   playVoice(loyal ? 'space_marines' : 'chaos_marines', loyal ? 'tactical' : 'marine', WHEEL[sel].cats, { rate: 1 });
+  if (mp) net.send({ t: 'vox', i: sel });   // multiplayer: os aliados ouvem, com volume pela distância
 }
 
 // ---------- Input ----------
@@ -368,6 +374,12 @@ async function lobbyEnter(how) {
 net.on('lobby', lobbyRender)
   .on('start', () => { if (state === 'menu') { mp = true; startPlay(); } })
   .on('st', (m) => { dbg.rx++; if (mp) { try { remotes.state(m); } catch (e) { dbg.err = String(e && e.message || e); console.error(e); } } })
+  .on('vox', (m) => {   // fala de um aliado: volume e pan pela distância até ele
+    const u = remotes.map.get(m.id); if (!u || !u.got || !u.alive || !WHEEL[m.i]) return;
+    const dx = u.pos.x - battle.camPos.x, dz = u.pos.z - battle.camPos.z, dd = Math.hypot(dx, dz) || 1;
+    const loyal = CHAPTERS[net.player(m.id)?.chapter]?.side !== 'chaos';
+    playVoiceAt(loyal ? 'space_marines' : 'chaos_marines', loyal ? 'tactical' : 'marine', WHEEL[m.i].cats, dd, (dx * battle.camRX + dz * battle.camRZ) / dd);
+  })
   .on('gone', (m) => remotes.remove(m.id))
   .on('hp', (m) => battle.mpHp(m.hp))
   .on('kill', (m) => battle.mpKill(m))

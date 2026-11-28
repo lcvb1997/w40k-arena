@@ -19,6 +19,8 @@
   .overlay { position:fixed; inset:0; display:none; flex-direction:column; align-items:center;
     justify-content:flex-end; padding-bottom:6vh; background:linear-gradient(transparent 40%, rgba(0,0,0,.85)); }
   .overlay.show { display:flex; }
+  #pause { justify-content:center; padding:0; background:none; pointer-events:none; }
+  #pause button { pointer-events:auto; }
   h1 { margin:0 0 .3em; font-size:clamp(22px,4vw,44px); letter-spacing:.35em; text-transform:uppercase;
     color:var(--gold); text-shadow:0 0 12px #000, 0 2px 0 var(--blood); font-weight:normal; text-align:center; }
   .sub { letter-spacing:.25em; text-transform:uppercase; font-size:12px; opacity:.75; margin-bottom:22px; text-align:center; }
@@ -225,6 +227,10 @@
   <button id="nameOk">Continue</button>
   <div class="hint">3–16 characters · letters, numbers, _ - .</div>
 </div></div>
+
+<div id="pause" class="overlay">
+  <div><button id="resume">Resume</button><button id="change" class="ghost">Change marine</button></div>
+</div>
 
 <div id="cross"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i><i class="d"></i></div>
 <div id="hm"><b></b><b></b><b></b><b></b></div>

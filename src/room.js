@@ -100,6 +100,9 @@ export class Room {
           room.stIn = (room.stIn || 0) + 1; if (!me.inMatch) { room.stDrop = (room.stDrop || 0) + 1; return; }   // diagnóstico
           m.id = me.id;
           for (const p of room.players.values()) if (p !== me && p.inMatch) p.conn.send(m);
+        } else if (m.t === 'vox') {   // fala da roda de comunicação: só os aliados (mesmo time) na partida ouvem; cada um ajusta volume/pan pela distância
+          const i = m.i | 0; if (!me.inMatch || i < 0 || i > 3) return;
+          for (const p of room.players.values()) if (p !== me && p.inMatch && p.team === me.team) p.conn.send({ t: 'vox', id: me.id, i });
         } else if (m.t === 'leave_match') { room.leaveMatch(me); me.ready = false; room.broadcastLobby(); }
       },
       close() {
