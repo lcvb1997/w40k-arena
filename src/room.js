@@ -97,7 +97,7 @@ export class Room {
           me.inMatch = true; me.alive = true; me.hp = HP; conn.send({ t: 'start' }); conn.send({ t: 'score', ...room.score }); room.broadcastLobby();
         } else if (m.t === 'hit') { room.hit(me, m);
         } else if (m.t === 'st') {
-          if (!me.inMatch) return;
+          room.stIn = (room.stIn || 0) + 1; if (!me.inMatch) { room.stDrop = (room.stDrop || 0) + 1; return; }   // diagnóstico
           m.id = me.id;
           for (const p of room.players.values()) if (p !== me && p.inMatch) p.conn.send(m);
         } else if (m.t === 'leave_match') { room.leaveMatch(me); me.ready = false; room.broadcastLobby(); }

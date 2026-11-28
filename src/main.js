@@ -326,7 +326,8 @@ document.body.appendChild(dbgEl);
 setInterval(() => {
   if (!net.connected) { dbgEl.textContent = ''; return; }
   const near = [...remotes.map.values()].map((u) => `${u.name}:${u.got ? Math.hypot(u.pos.x - player.pos.x, u.pos.z - player.pos.z).toFixed(0) + 'm' : 'sem-estado'}`).join(' ');
-  dbgEl.textContent = `mp=${mp} state=${state} id=${net.id} lobby=${net.lobby.players.map((p) => p.name + (p.inMatch ? '*' : '')).join(',')}\ntx=${dbg.tx} rx=${dbg.rx} remotos=[${near}] bots=${battle.bots.length}${dbg.err ? '\nERRO: ' + dbg.err : ''}`;
+  dbgEl.textContent = `mp=${mp} state=${state} id=${net.id} lobby=${net.lobby.players.map((p) => p.name + (p.inMatch ? '*' : '')).join(',')}\ntx=${dbg.tx} rx=${dbg.rx} remotos=[${near}] bots=${battle.bots.length}
+rxT=${JSON.stringify(net.rxT || {})} sala(st in/drop)=${net.room ? (net.room.stIn || 0) + '/' + (net.room.stDrop || 0) : '-'}${dbg.err ? '\nERRO: ' + dbg.err : ''}`;
 }, 500);
 battle.nameOf = (id) => (net.player(id) ? net.player(id).name : '');
 if (import.meta.env.DEV) window.__w40k = { net, remotes, battle, player, camera };   // só em dev: inspeção/teste

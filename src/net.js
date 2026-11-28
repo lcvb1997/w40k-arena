@@ -32,6 +32,7 @@ export class Net {
     this.pending = null; clearTimeout(p.timer); this._teardown(); p.reject(new Error(msg));
   }
   _in(m) {
+    (this.rxT ||= {})[m.t] = (this.rxT[m.t] || 0) + 1;   // diagnóstico: mensagens recebidas por tipo
     if (m.t === 'welcome') { this.id = m.id; const p = this.pending; if (p) { this.pending = null; clearTimeout(p.timer); p.resolve(); } }
     else if (m.t === 'err') { if (this.pending) this._fail(m.msg); else this.h.err?.(m.msg); }
     else if (m.t === 'lobby') { this.lobby = m; this.h.lobby?.(m); }
