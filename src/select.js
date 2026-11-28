@@ -124,17 +124,25 @@ export class HeroSelect {
       light.position.set(fx, 2.4, fz); g.add(light);
       this.fires.push(light);
     }
-    E.place('russ_destroyed_01', -24, SZ - 8, 1, V); E.place('chimera_02', 25, SZ - 9, 3, V);
-    E.place('dressing_sandbags_03', -16, SZ - 8.5, 0, V); E.place('dressing_sandbags_04', 17, SZ - 8.5, 0, V);
-    E.place('dressing_shippingcontainer_01', -29, SZ - 2, 0, V); E.place('dressing_shippingcontainer_02', 29.5, SZ - 3, 0, V);
-    E.place('dressing_woodcrate_01', -5, SZ - 9, 1, V); E.place('dressing_woodcrate_01', -4.8, SZ - 9.1, 0, { ...V, y: 1.04 });
-    E.place('dressing_oildrum_stack', 4.6, SZ - 9, 2, V); E.place('dressing_woodcrate_01', 13, SZ - 8.4, 3, V);
+    // faixa livre atrás dos marines: nenhum asset (pela pegada real) invade a fileira (|x| <= 15, z >= SZ-2.5)
+    const clear = (name, x, z, yaw, o) => {
+      const [fx, fz] = E.footprint(name, yaw, o?.scale || 1);
+      const hz = fz / 2 + 0.3;
+      return Math.abs(x) - fx / 2 < 15 && z + hz > SZ - 2.5 ? SZ - 2.5 - hz : z;
+    };
+    const PL = (name, x, z, yaw, o) => E.place(name, x, clear(name, x, z, yaw, o), yaw, o);
+    const PF = (name, x, z, dx, dz, o) => E.placeFacing(name, x, clear(name, x, z, 0, o), dx, dz, o);
+    PL('russ_destroyed_01', -24, SZ - 8, 1, V); PL('chimera_02', 25, SZ - 9, 3, V);
+    PL('dressing_sandbags_03', -16, SZ - 8.5, 0, V); PL('dressing_sandbags_04', 17, SZ - 8.5, 0, V);
+    PL('dressing_shippingcontainer_01', -29, SZ - 2, 0, V); PL('dressing_shippingcontainer_02', 29.5, SZ - 3, 0, V);
+    PL('dressing_woodcrate_01', -5, SZ - 9, 1, V); PL('dressing_woodcrate_01', -4.8, SZ - 9.1, 0, { ...V, y: 1.04 });
+    PL('dressing_oildrum_stack', 4.6, SZ - 9, 2, V); PL('dressing_woodcrate_01', 13, SZ - 8.4, 3, V);
     // nada entre a câmera e a fileira: obstáculos ficam atrás dos marines (z < SZ)
-    E.place('tank_trap_01', -20, SZ - 4, 0, V); E.place('tank_trap_01', 20, SZ - 4, 1, V);
-    E.place('razorwire_01', -12, SZ - 6.5, 0, V); E.place('razorwire_01', 12, SZ - 6.5, 0, V);
-    E.placeFacing('dressing_lamppost_01', -13, SZ - 9.5, 0, 1, V); E.placeFacing('dressing_lamppost_01', 13.5, SZ - 9.5, 0, 1, V);
-    E.place('gothic_slums_rubble_01', -22, SZ - 3, 0, V); E.place('gothic_slums_rubble_02', 22, SZ - 1, 2, V);
-    for (let i = 0; i < 6; i++) E.place(pick(['dressing_ruble_02', 'dressing_ruble_03', 'cover_roadchunk_01', 'dressing_twistedmetal_01']), R(-30, 30) * (rnd() < 0.5 ? 1 : -1) * 0.8 + 0.01, SZ + R(-8, -2), yawAny(), V);
+    PL('tank_trap_01', -20, SZ - 4, 0, V); PL('tank_trap_01', 20, SZ - 4, 1, V);
+    PL('razorwire_01', -12, SZ - 6.5, 0, V); PL('razorwire_01', 12, SZ - 6.5, 0, V);
+    PF('dressing_lamppost_01', -13, SZ - 9.5, 0, 1, V); PF('dressing_lamppost_01', 13.5, SZ - 9.5, 0, 1, V);
+    PL('gothic_slums_rubble_01', -22, SZ - 3, 0, V); PL('gothic_slums_rubble_02', 22, SZ - 1, 2, V);
+    for (let i = 0; i < 6; i++) PL(pick(['dressing_ruble_02', 'dressing_ruble_03', 'cover_roadchunk_01', 'dressing_twistedmetal_01']), R(-30, 30) * (rnd() < 0.5 ? 1 : -1) * 0.8 + 0.01, SZ + R(-8, -2), yawAny(), V);
     E.finish();
     this.stageEnv = E;
   }
