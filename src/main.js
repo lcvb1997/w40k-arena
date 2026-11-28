@@ -210,13 +210,18 @@ window.addEventListener('keydown', (e) => {
 });
 $('start').addEventListener('click', startPlay);
 
-// ESC solta o mouse: mostra os botões Resume / Change marine, mas o jogo NÃO pausa (state continua 'play').
+// ESC solta o mouse: mostra o botão Change marine, mas o jogo NÃO pausa (state continua 'play').
 document.addEventListener('pointerlockchange', () => {
   const locked = document.pointerLockElement === canvas;
   if (state === 'play') show('pause', !locked);
   if (!locked && wheel.open) wheelSet(false);
 });
-$('resume').addEventListener('click', () => { show('pause', false); canvas.requestPointerLock(); });
+// ESC também por tecla: quem entrou na partida sem clique (multiplayer) não tem o mouse capturado, então não haveria pointerlockchange.
+window.addEventListener('keydown', (e) => {
+  if (e.code !== 'Escape' || e.repeat || state !== 'play') return;
+  if (wheel.open) wheelSet(false);
+  show('pause', true);
+});
 $('change').addEventListener('click', () => { show('pause', false); enterMenu(); });
 canvas.addEventListener('click', () => {
   if (state === 'play' && document.pointerLockElement !== canvas) canvas.requestPointerLock();
