@@ -129,11 +129,12 @@ export class HeroSelect {
     E.place('dressing_shippingcontainer_01', -29, SZ - 2, 0, V); E.place('dressing_shippingcontainer_02', 29.5, SZ - 3, 0, V);
     E.place('dressing_woodcrate_01', -5, SZ - 9, 1, V); E.place('dressing_woodcrate_01', -4.8, SZ - 9.1, 0, { ...V, y: 1.04 });
     E.place('dressing_oildrum_stack', 4.6, SZ - 9, 2, V); E.place('dressing_woodcrate_01', 13, SZ - 8.4, 3, V);
-    E.place('tank_trap_01', -20, SZ + 3.5, 0, V); E.place('tank_trap_01', 20, SZ + 4, 1, V);
-    E.place('razorwire_01', -12, SZ + 5.5, 0, V); E.place('razorwire_01', 12, SZ + 5.5, 0, V);
+    // nada entre a câmera e a fileira: obstáculos ficam atrás dos marines (z < SZ)
+    E.place('tank_trap_01', -20, SZ - 4, 0, V); E.place('tank_trap_01', 20, SZ - 4, 1, V);
+    E.place('razorwire_01', -12, SZ - 6.5, 0, V); E.place('razorwire_01', 12, SZ - 6.5, 0, V);
     E.placeFacing('dressing_lamppost_01', -13, SZ - 9.5, 0, 1, V); E.placeFacing('dressing_lamppost_01', 13.5, SZ - 9.5, 0, 1, V);
-    E.place('gothic_slums_rubble_01', -22, SZ + 1, 0, V); E.place('gothic_slums_rubble_02', 22, SZ - 1, 2, V);
-    for (let i = 0; i < 6; i++) E.place(pick(['dressing_ruble_02', 'dressing_ruble_03', 'cover_roadchunk_01', 'dressing_twistedmetal_01']), R(-30, 30) * (rnd() < 0.5 ? 1 : -1) * 0.8 + 0.01, SZ + R(-8, 6), yawAny(), V);
+    E.place('gothic_slums_rubble_01', -22, SZ - 3, 0, V); E.place('gothic_slums_rubble_02', 22, SZ - 1, 2, V);
+    for (let i = 0; i < 6; i++) E.place(pick(['dressing_ruble_02', 'dressing_ruble_03', 'cover_roadchunk_01', 'dressing_twistedmetal_01']), R(-30, 30) * (rnd() < 0.5 ? 1 : -1) * 0.8 + 0.01, SZ + R(-8, -2), yawAny(), V);
     E.finish();
     this.stageEnv = E;
   }
