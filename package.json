@@ -1,0 +1,24 @@
+{
+  "name": "warhammer-40k-nome-ainda-a-decidir",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "server": "node server/server.mjs",
+    "dev:lan": "vite --host"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "peerjs": "^1.5.5",
+    "three": "^0.187.0",
+    "vite": "^8.4.0",
+    "ws": "^8.23.1"
+  }
+}

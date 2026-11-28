@@ -1,0 +1,409 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { psxMaterial } from './psx.js';
+import { reloadTarget, reloadWeights, solveTwoBone } from './reload.js';
+
+const lerp = (a, b, t) => a + (b - a) * t;
+const cache = {};
+// Animações reais do Space Marine de Dawn of War: Dark Crusade (tools/dow/bake.py -> public/anims/dow_marine.json).
+// Cada clipe = por osso, rotação DELTA no espaço do modelo (mundo_anim * mundo_repouso^-1), amostrada em quadros fixos.
+let clips = null; // { nome: { frames, duration, root: Vector3[], bones: { osso: Quaternion[] } } }
+
+// Textura do space marine é vermelha (arquivo original, = Blood Angels): cada capítulo leal recolore só os tons vermelhos
+// da armadura (dourado, pele e verde ficam). tint = { h: matiz em graus, s: x saturação, v: x brilho }.
+const recolored = new Map();
+function tintTexture(tex, tint) {
+  const id = `${tint.h}|${tint.s}|${tint.v}`;
+  if (!recolored.has(tex)) recolored.set(tex, new Map());
+  const per = recolored.get(tex);
+  if (per.has(id)) return per.get(id);
+  const img = tex.image, c = document.createElement('canvas');
+  c.width = img.width; c.height = img.height;
+  const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+  const d = g.getImageData(0, 0, c.width, c.height), px = d.data;
+  for (let i = 0; i < px.length; i += 4) {
+    const r = px[i] / 255, gg = px[i + 1] / 255, b = px[i + 2] / 255;
+    const mx = Math.max(r, gg, b), mn = Math.min(r, gg, b), dl = mx - mn;
+    if (mx < 0.08 || dl / mx < 0.3) continue;
+    let h = mx === r ? ((gg - b) / dl + 6) % 6 : mx === gg ? (b - r) / dl + 2 : (r - gg) / dl + 4;
+    h *= 60;
+    if (h > 18 && h < 340) continue; // mantém dourado, pele e verde
+    const s = Math.min(1, (dl / mx) * tint.s), v = Math.min(1, mx * tint.v), hh = (tint.h % 360) / 60, f = hh - Math.floor(hh);
+    const p = v * (1 - s), q = v * (1 - s * f), t = v * (1 - s * (1 - f));
+    const [nr, ng, nb] = [[v, t, p], [q, v, p], [p, v, t], [p, q, v], [t, p, v], [v, p, q]][Math.floor(hh) % 6];
+    px[i] = nr * 255; px[i + 1] = ng * 255; px[i + 2] = nb * 255;
+  }
+  g.putImageData(d, 0, 0);
+  const out = new THREE.CanvasTexture(c);
+  out.flipY = tex.flipY; out.colorSpace = tex.colorSpace; out.wrapS = tex.wrapS; out.wrapT = tex.wrapT;
+  per.set(id, out);
+  return out;
+}
+
+// Pré-carrega os modelos (tools/blender/export_lowpoly.py -> public/models/*.glb)
+export async function loadMarines(keys) {
+  const loader = new GLTFLoader();
+  const all = [...new Set(keys)];
+  await Promise.all(all.map(async (k) => {
+    cache[k] = await loader.loadAsync(`${import.meta.env.BASE_URL}models/${k}.glb`);
+  }));
+  const raw = await (await fetch(`${import.meta.env.BASE_URL}anims/dow_marine.json`)).json();
+  clips = {};
+  for (const [name, c] of Object.entries(raw)) {
+    const bones = {};
+    for (const [bn, arr] of Object.entries(c.bones)) bones[bn] = arr.map((q) => new THREE.Quaternion(q[0], q[1], q[2], q[3]));
+    clips[name] = { frames: c.frames, duration: c.duration, bones, root: c.root.map((r) => new THREE.Vector3(r[0], r[1], r[2])) };
+  }
+}
+
+// Materiais estilo PS1 mantendo a textura pintada (filtro Nearest) e a cor.
+function psxify(root, tint) {
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    const old = o.material;
+    let map = old.map || null;
+    if (map && tint) map = tintTexture(map, tint);
+    if (map) { map.magFilter = map.minFilter = THREE.NearestFilter; map.generateMipmaps = false; map.needsUpdate = true; }
+    o.material = psxMaterial({ color: old.color.clone(), map });
+    o.frustumCulled = false; // SkinnedMesh: bounding box do repouso não vale na pose animada
+  });
+}
+
+// Clarão do cano: estrela amarelo-branca aditiva, pintada em canvas (visual PS1)
+let flashTex = null;
+function getFlashTex() {
+  if (flashTex) return flashTex;
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d'); g.translate(32, 32);
+  const rg = g.createRadialGradient(0, 0, 0, 0, 0, 30);
+  rg.addColorStop(0, 'rgba(255,255,230,1)'); rg.addColorStop(0.25, 'rgba(255,200,90,0.9)'); rg.addColorStop(1, 'rgba(255,120,20,0)');
+  g.fillStyle = rg; g.beginPath(); g.arc(0, 0, 30, 0, Math.PI * 2); g.fill();
+  g.fillStyle = 'rgba(255,235,170,0.95)';
+  for (let i = 0; i < 6; i++) { // raios
+    g.save(); g.rotate((i * Math.PI) / 3 + 0.2); g.beginPath(); g.moveTo(0, -3); g.lineTo(31, 0); g.lineTo(0, 3); g.closePath(); g.fill(); g.restore();
+  }
+  flashTex = new THREE.CanvasTexture(c); flashTex.magFilter = flashTex.minFilter = THREE.NearestFilter; flashTex.generateMipmaps = false;
+  return flashTex;
+}
+
+const _a = new THREE.Quaternion(), _b = new THREE.Quaternion(), _pw = new THREE.Quaternion();
+const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _qi = new THREE.Quaternion(), _qt = new THREE.Quaternion();
+const UP_LOCAL = new THREE.Vector3(0.085, -0.518, -0.851); // tools/dow/probe_gunframe.mjs
+const _gx = new THREE.Vector3(), _gy = new THREE.Vector3(), _gz = new THREE.Vector3();
+const _S = new THREE.Vector3(), _T = new THREE.Vector3(), _R0 = new THREE.Vector3(), _w1 = new THREE.Vector3(), _w2 = new THREE.Vector3();
+const ELBOW_HINT = new THREE.Vector3(-0.45, -0.85, -0.2); // cotovelo esquerdo: para baixo e para fora (esquerda = -X no espaço do modelo)
+const _mi = new THREE.Quaternion(), _v = new THREE.Vector3(), _v2 = new THREE.Vector3();
+
+// Ossos que NÃO vêm do clipe de disparo: raiz, quadril e pernas (ficam com idle/corrida)
+const LOWER = /^(bip01|bip01_pelvis|bip01_[lr]_(thigh|calf|foot|toe0))$/;
+// Torção das pernas (strafe/ré): fração do giro `legYaw` aplicada a cada osso, no espaço do modelo.
+// Pelve e pernas giram inteiras; a coluna devolve o giro aos poucos; do peito para cima a mira não muda.
+// 1 = no strafe as pernas giram para o lado do movimento e correm para a frente (A = esquerda, D = direita); 0 = ficam sempre retas
+const LEG_TWIST = 1;
+const TWIST = { bip01_pelvis: 1, bip01_spine: 0.6, bip01_spine1: 0.3 };
+const TWIST_LEG = /^bip01_[lr]_(thigh|calf|foot|toe0)$/;
+const PAD = /^space_marine_shoulder_pad/;
+const _chest = new THREE.Quaternion(), _v3 = new THREE.Vector3();
+const PAD_OUT = 0.09, PAD_UP = 0.07, PAD_BACK = 0.08, PAD_SCALE = 0.18; // m: quanto a ombreira sai do ombro na pose de tiro
+const _yaw = new THREE.Quaternion(), _up = new THREE.Vector3(0, 1, 0), _ax = new THREE.Vector3(1, 0, 0);
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+// Mira por IK simples: o erro entre a direção do cano e a direção do crosshair vira uma rotação (no espaço do modelo)
+// repartida pela coluna (30% / 60% / 100%); do peito para cima o corpo todo (braços, arma, cabeça) recebe a rotação inteira.
+const AIM_YAW_MAX = 1.0;
+const AIM_MAX = 1.5; // rad: limite da correção (~86°), para olhar bem para cima/baixo e a arma acompanhar
+const _ID = new THREE.Quaternion(), _dq = new THREE.Quaternion(), _R = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()];
+const _mz = new THREE.Vector3(), _hd = new THREE.Vector3(), _tg = new THREE.Vector3(), _cd = new THREE.Vector3(), _ds = new THREE.Vector3();
+const smooth = (x) => x * x * (3 - 2 * x);
+
+// Amostra o clipe em `phase` (0..1) e escreve o delta do osso em `out`.
+function sampleBone(clip, bone, phase, out) {
+  const arr = clip.bones[bone];
+  if (!arr) return false;
+  const n = clip.frames, f = Math.min(Math.max(phase, 0), 1) * (n - 1);
+  const i = Math.min(Math.floor(f), n - 2), u = f - i;
+  out.copy(arr[i]).slerp(arr[i + 1], u);
+  return true;
+}
+function sampleRoot(clip, phase, out) {
+  const n = clip.frames, f = Math.min(Math.max(phase, 0), 1) * (n - 1);
+  const i = Math.min(Math.floor(f), n - 2);
+  out.copy(clip.root[i]).lerp(clip.root[i + 1], f - i);
+}
+
+// Cria um marine animado. Pés em y = 0, olhando para +Z.
+export function createMarine(key, tint = null) {
+  const root = new THREE.Group();
+  const model = cloneSkinned(cache[key].scene);
+  psxify(model, tint);
+  root.add(model);
+  model.updateMatrixWorld(true);
+  model.getWorldQuaternion(_mi).invert();
+
+  // Ossos animados em ordem pai -> filho, com a rotação de repouso no espaço do modelo.
+  const rig = [];
+  const info = new Map(); // bone -> entrada de rig
+  model.traverse((o) => {
+    if (!o.isBone || !clips.run_1.bones[o.name]) return;
+    const e = {
+      name: o.name, bone: o, restW: o.getWorldQuaternion(new THREE.Quaternion()).premultiply(_mi), W: new THREE.Quaternion(),
+      parent: null, parentRestW: null, restPos: o.position.clone(), lower: LOWER.test(o.name), A: new THREE.Quaternion(),
+    };
+    let p = o.parent;
+    while (p && !info.has(p) && !p.isBone) p = p.parent;
+    if (p && info.has(p)) e.parent = info.get(p);
+    else if (p) e.parentRestW = p.getWorldQuaternion(new THREE.Quaternion()).premultiply(_mi);
+    if (PAD.test(o.name)) e.side = Math.sign(model.worldToLocal(o.getWorldPosition(new THREE.Vector3())).x) || 1;
+    info.set(o, e); rig.push(e);
+  });
+  const hips = rig.find((e) => e.name === 'bip01');
+  // --- recarga: grupos de ossos e medidas do braço esquerdo (no repouso, espaço do modelo sem espelho) ---
+  const under = (e, anc) => { for (let q = e; q; q = q.parent) if (q === anc) return true; return false; };
+  const byName = (n) => rig.find((e) => e.name === n);
+  const armU = byName('bip01_l_upperarm'), armF = byName('bip01_l_forearm'), armH = byName('bip01_l_hand'), handR = byName('bip01_r_hand');
+  const armL = [], foreL = [], handRG = [];
+  if (armU && armF && armH && handR) for (const e of rig) {
+    if (PAD.test(e.name)) continue;
+    if (under(e, armU)) armL.push(e);
+    if (under(e, armF)) foreL.push(e);
+    if (under(e, handR)) handRG.push(e);
+  }
+  const wp = (b) => model.worldToLocal(b.getWorldPosition(new THREE.Vector3()));
+  const rl = { r1: new THREE.Vector3(), r2: new THREE.Vector3(), L1: 1, L2: 1, ok: armL.length > 0 };
+  if (rl.ok) {
+    const ps = wp(armU.bone), pe = wp(armF.bone), ph = wp(armH.bone);
+    rl.r1.copy(pe).sub(ps); rl.r2.copy(ph).sub(pe); rl.L1 = rl.r1.length(); rl.L2 = rl.r2.length();
+  }
+  const feet = ['bip01_l_foot', 'bip01_r_foot'].map((n) => ({ bone: model.getObjectByName(n), lo: 9, hi: -9, down: false })).filter((f) => f.bone);
+  const _fp = new THREE.Vector3();
+  // Ponta do cano = extremo do bolter mais longe da mão direita; o clarão é filho do osso da mão.
+  let flash = null;
+  const handBone = model.getObjectByName('bip01_r_hand');
+  let gunMesh = null;
+  model.traverse((o) => { if (o.isSkinnedMesh && /bolter/i.test(o.name)) gunMesh = o; });
+  if (handBone && gunMesh) {
+    const pts = [], v = new THREE.Vector3(), cen = new THREE.Vector3();
+    for (let i = 0; i < gunMesh.geometry.attributes.position.count; i++) { gunMesh.getVertexPosition(i, v); pts.push(v.clone().applyMatrix4(gunMesh.matrixWorld)); cen.add(pts[pts.length - 1]); }
+    cen.divideScalar(pts.length);
+    let a = pts[0]; for (const p of pts) if (p.distanceTo(cen) > a.distanceTo(cen)) a = p;
+    let b = pts[0]; for (const p of pts) if (p.distanceTo(a) > b.distanceTo(a)) b = p;
+    const hp = handBone.getWorldPosition(new THREE.Vector3());
+    const muzzle = a.distanceTo(hp) > b.distanceTo(hp) ? a : b;
+    flash = new THREE.Group();
+    flash.position.copy(handBone.worldToLocal(muzzle.clone()));
+    const mat = new THREE.SpriteMaterial({ map: getFlashTex(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false });
+    const big = new THREE.Sprite(mat), small = new THREE.Sprite(mat);
+    big.scale.setScalar(0.9); small.scale.setScalar(0.45); small.position.set(0, 0, 0);
+    flash.add(big, small); flash.visible = false; flash.userData = { big, small };
+    handBone.add(flash);
+  }
+
+  // Eixo da elevação da mira = eixo lateral do modelo (X). O corpo já encara a direção da câmera, então X é o eixo lateral da
+  // câmera: elevar o tronco em torno dele é um "assentir" puro, sem inclinar para os lados na tela. (Usar o eixo do próprio
+  // peito não serve: na pose de disparo o peito fica torcido ~40° em relação à mira e a elevação virava inclinação lateral.)
+  const pitchAxis = new THREE.Vector3(1, 0, 0);
+
+  // O DoW usa coordenadas "mão esquerda": no three.js o marine chegava espelhado (bolter no lado esquerdo).
+  // Espelhar em X devolve o bolter ao lado direito (e as ombreiras L/R aos lugares certos). Feito DEPOIS de ler o repouso do rig.
+  model.scale.x = -1;
+
+  // sombra falsa (blob)
+  const sc = document.createElement('canvas'); sc.width = sc.height = 32;
+  const sg = sc.getContext('2d');
+  const grad = sg.createRadialGradient(16, 16, 2, 16, 16, 16);
+  grad.addColorStop(0, 'rgba(0,0,0,0.75)'); grad.addColorStop(1, 'rgba(0,0,0,0)');
+  sg.fillStyle = grad; sg.fillRect(0, 0, 32, 32);
+  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 2.0),
+    new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(sc), transparent: true, depthWrite: false }));
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.renderOrder = 1;
+
+  // idle_1 = idle de pé do DoW com o bolter junto ao peito (aim_idle é overlay de mira: braços abertos e raiz girando 360°)
+  // run_3: tronco menos curvado (~30°) e mão esquerda sempre no bolter; run_1 chega a 50° e 20° de lado
+  const IDLE = clips.idle_1, RUN = clips.run_3, FIRE = clips.fire;
+  const FIRE_RATE = 3.2; // velocidade da animação de disparo: 1 = original do DoW (1,75 tiros/s); 3.2 = ~5,6 tiros/s
+  const RUN_REF = 4.2; // velocidade (m/s) em que o ciclo toca em tempo real; maior = passada mais longa (1 ciclo = 2 passos = RUN_REF * 0,63 s de chão)
+  // reação ao dano (flinch): clipe 'damage' do DoW só no tronco/braços/cabeça, por cima de idle/corrida/tiro
+  // morte: um dos clipes 'die_N' do DoW assume o corpo todo (pernas e raiz inclusive) e fica no último quadro
+  const HURT = clips.damage, DIES = [clips.die_1, clips.die_2, clips.die_3, clips.die_4];
+  const HURT_RATE = 1.3, HURT_FADE = 0.3, HURT_AMT = 0.3; // velocidade do flinch; fração final em que ele se desfaz; intensidade (1 = clipe inteiro do DoW)
+  const s = { hurt: 1, adsW: 0, die: null, diePh: 0, aimW: 0, aimYaw: 0, aimPitch: 0, legYaw: 0, dir: 1, idle: 0, run: 0, runW: 0, fire: 0, fireW: 0, shooting: false, flashT: 0, flashPending: false };
+
+  // morto: pose do clipe de morte no corpo todo; a raiz acompanha o quadril do clipe
+  function updateDead(dt, st) {
+    s.diePh = Math.min(1, s.diePh + dt / s.die.duration);
+    s.shooting = false; s.flashT = 0; s.flashPending = false; if (flash) flash.visible = false;
+    for (const e of rig) {
+      if (!sampleBone(s.die, e.name, s.diePh, _a)) _a.identity();
+      e.W.copy(_a).multiply(e.restW);
+      const pw = e.parent ? e.parent.W : e.parentRestW;
+      if (pw) { _pw.copy(pw).invert(); e.bone.quaternion.copy(_pw.multiply(e.W)); }
+      else e.bone.quaternion.copy(e.W);
+      if (e.side) { e.bone.position.copy(e.restPos); e.bone.scale.setScalar(1); }
+    }
+    if (hips) { sampleRoot(s.die, s.diePh, _v); hips.bone.position.copy(hips.restPos).add(_v); }
+    shadow.position.set(root.position.x, st.groundY + 0.03, root.position.z);
+    shadow.scale.setScalar(1);
+  }
+
+  // recarga: mão esquerda por IK até o alvo da pose-chave (relativo à mão direita) e arma inclinada na mão direita
+  function reloadArms(rw, p) {
+    model.worldToLocal(armU.bone.getWorldPosition(_S));        // ombro e mão direita: pose do quadro anterior (como a mira)
+    model.worldToLocal(handR.bone.getWorldPosition(_R0));
+    // alvo no referencial da ARMA (não do modelo): X' = do cano para a coronha, Y' = "para baixo" da arma, Z' = lateral.
+    // Na pose de mira o bolter está erguido no ombro; assim a mão acompanha o carregador onde quer que a arma esteja.
+    // Y' = "cima" da arma, preso ao osso da mão direita (UP_LOCAL medido na pose de mira; acompanha o bolter inclinado do idle)
+    _gx.set(-1, 0, 0);
+    if (flash) { model.worldToLocal(flash.getWorldPosition(_mz)); _gx.copy(_R0).sub(_mz); if (_gx.lengthSq() > 1e-4) _gx.normalize(); else _gx.set(-1, 0, 0); }
+    _gy.copy(UP_LOCAL).applyQuaternion(_qt.copy(handR.A).multiply(handR.restW));
+    _gy.addScaledVector(_gx, -_gy.dot(_gx)).normalize();
+    _gz.crossVectors(_gx, _gy);
+    // dx negativo = para o cano (o cano está em -X' a partir da mão)
+    _T.set(0, 0, 0).addScaledVector(_gx, reloadTarget(p, _w1).x).addScaledVector(_gy, _w1.y).addScaledVector(_gz, _w1.z).add(_R0);
+    _w1.copy(rl.r1).applyQuaternion(armU.A); _w2.copy(rl.r2).applyQuaternion(armF.A);
+    solveTwoBone(_S, _T, ELBOW_HINT, rl.L1, rl.L2, _w1, _w2, _qa, _qb);
+    _qa.slerp(_qi.identity(), 1 - rw.ik); _qb.slerp(_qi.identity(), 1 - rw.ik);
+    for (const e of armL) e.A.premultiply(_qa);
+    for (const e of foreL) e.A.premultiply(_qb);
+    // arma: rola em torno do próprio eixo longo (X) para a boca do carregador virar para o corpo
+    _qt.setFromAxisAngle(pitchAxis, rw.tilt);
+    for (const e of handRG) e.A.premultiply(_qt);
+  }
+  function update(dt, st) {
+    if (s.die) return updateDead(dt, st);
+    if (s.hurt < 1) s.hurt = Math.min(1, s.hurt + (dt * HURT_RATE) / HURT.duration);
+    s.adsW += ((st.ads ? 1 : 0) - s.adsW) * Math.min(1, dt * 14);   // mirando com botão direito: sem flinch
+    const hurtW = s.hurt < 1 ? Math.min(1, (1 - s.hurt) / HURT_FADE) * HURT_AMT * (1 - s.adsW) : 0;
+    const cycle = (clip, ph, rate) => (ph + (dt * rate) / clip.duration) % 1;
+    s.idle = cycle(IDLE, s.idle, 1);
+    // peso da corrida: 0 parado -> 1 a partir de ~1.2 m/s; no ar mantém a pose de passada
+    const runT = st.grounded ? smooth(Math.min(st.speed / 1.2, 1)) : 1;
+    s.runW += (runT - s.runW) * Math.min(1, dt * 14);
+    // direção do movimento relativa à mira (st.moveRel: 0 = para a frente, ±90° = de lado, 180° = de costas)
+    if (st.grounded && st.speed > 0.3) {
+      const rel = st.moveRel || 0;
+      const back = Math.abs(rel) > Math.PI * 0.62 + (s.dir < 0 ? -0.15 : 0.15); // ré só a partir de ~110°; A/D (90°) = pernas para a frente. Histerese contra oscilação
+      s.dir = back ? -1 : 1;
+      const target = (back ? wrap(rel + Math.PI) : rel) * LEG_TWIST; // ré: ciclo roda ao contrário
+      s.legYaw += (Math.max(-1.45, Math.min(1.45, target)) - s.legYaw) * Math.min(1, dt * 12);
+    } else if (st.grounded) s.legYaw *= Math.max(0, 1 - dt * 10);
+    if (st.grounded && st.speed > 0.05) {
+      const rate = Math.min(st.speed / RUN_REF, 1.8) * (s.dir < 0 ? 0.85 : 1) * s.dir;
+      s.run = (((s.run + (dt * rate) / RUN.duration) % 1) + 1) % 1;
+    }
+    else if (!st.grounded) s.run += (0.3 - s.run) * Math.min(1, dt * 8);
+
+    // disparo: um tiro = clipe 'fire' inteiro; segurando o botão encadeia tiros
+    if (!s.shooting && st.firing) { s.shooting = true; s.fire = 0; s.flashPending = true; if (st.onShot) st.onShot(); }
+    if (s.shooting) {
+      s.fire += (dt * FIRE_RATE) / FIRE.duration;
+      if (s.fire >= 1) { if (st.firing) { s.fire = 0; s.flashPending = true; if (st.onShot) st.onShot(); } else { s.shooting = false; s.fire = 1; } }
+    }
+    // botão direito (st.ads) = pose de disparo parada: mesmo clipe 'fire', congelado no primeiro quadro, sem atirar
+    const rlp = st.reload >= 0 ? st.reload : -1; // progresso da recarga (0..1) ou -1
+    const rw = rlp >= 0 ? reloadWeights(rlp) : null;
+    if (rw && st.ads) { rw.lean = 0; rw.tilt = 0; }   // mirando: a arma e o tronco ficam na mira, só a mão esquerda mexe
+    const holdAim = s.shooting || st.ads;
+    s.fireW += ((holdAim ? 1 : 0) - s.fireW) * Math.min(1, dt * (s.shooting ? 30 : 14));
+
+    // clarão: só quando o braço já está na pose de disparo (fireW alto), dura ~55 ms, com tamanho/rotação variados
+    let muzzleNow = false; // o projétil nasce DEPOIS da pose nova ser aplicada, para sair onde o clarão aparece
+    if (s.flashPending && s.fireW > 0.6) { s.flashPending = false; s.flashT = 0.055; muzzleNow = !!(st.onMuzzle && flash); if (flash) { flash.userData.big.material.rotation = Math.random() * 6.28; flash.userData.big.scale.setScalar(0.75 + Math.random() * 0.35); } }
+    if (s.flashT > 0) s.flashT -= dt;
+    if (flash) flash.visible = s.flashT > 0;
+
+    // --- mira: mede o erro entre o cano e o crosshair (pose do quadro anterior) e integra a correção ---
+    const aiming = !!(st.aimPoint && flash && handBone && (s.shooting || st.ads) && (rlp < 0 || st.ads));   // recarregando sem mirar: sem correção (a arma inclinada faria o tronco girar); mirando: segue a mira
+    // entra de uma vez (a arma já nasce apontada para o crosshair); só a saída é suave
+    s.aimW = aiming ? 1 : Math.max(0, s.aimW - dt * 8);
+    // no quadro do tiro faz 2 passadas (mede -> posa -> mede -> posa): o cano já sai alinhado com o crosshair
+    for (let pass = 0; pass < (muzzleNow && aiming ? 2 : 1); pass++) {
+    if (aiming) {
+      flash.getWorldPosition(_mz); handBone.getWorldPosition(_hd); _tg.copy(st.aimPoint);
+      model.worldToLocal(_mz); model.worldToLocal(_hd); model.worldToLocal(_tg);
+      _cd.copy(_mz).sub(_hd).normalize();
+      _ds.copy(_tg).sub(_mz);
+      if (_ds.length() > 2) {
+        _ds.normalize();
+        // erro em giro (eixo vertical) e elevação (eixo lateral) SEPARADOS: a rotação mínima entre dois vetores
+        // mistura inclinação lateral e tombava o tronco para o lado do cano ao olhar para cima
+        const dYaw = wrap(Math.atan2(_ds.x, _ds.z) - Math.atan2(_cd.x, _cd.z));
+        const dPitch = Math.asin(Math.max(-1, Math.min(1, _ds.y))) - Math.asin(Math.max(-1, Math.min(1, _cd.y)));
+        s.aimYaw = Math.max(-AIM_YAW_MAX, Math.min(AIM_YAW_MAX, s.aimYaw + dYaw * 0.88));    // ganho ~0,9: converge quase no mesmo quadro
+        s.aimPitch = Math.max(-AIM_MAX, Math.min(AIM_MAX, s.aimPitch + dPitch * 0.88));
+      }
+    } else { const k = Math.min(1, dt * 10); s.aimYaw -= s.aimYaw * k; s.aimPitch -= s.aimPitch * k; }
+    // rotação = giro (Y, por fora) * elevação (X); elevação positiva = cano sobe (rotação negativa em X)
+    for (let i = 0; i < 3; i++) {
+      const f = s.aimW * [0.3, 0.6, 1][i];
+      _R[i].setFromAxisAngle(_up, s.aimYaw * f).multiply(_dq.setFromAxisAngle(pitchAxis, -s.aimPitch * f));
+      if (rw) _R[i].premultiply(_dq.setFromAxisAngle(pitchAxis, rw.lean * [0.3, 0.6, 1][i]));   // recarga: tronco curva para olhar a arma
+    }
+
+    for (const e of rig) {
+      if (!sampleBone(IDLE, e.name, s.idle, _a)) _a.identity();
+      if (s.runW > 0.001 && sampleBone(RUN, e.name, s.run, _b)) _a.slerp(_b, s.runW);
+      if (!e.lower && s.fireW > 0.001 && sampleBone(FIRE, e.name, s.shooting ? Math.min(s.fire, 1) : 0, _b)) _a.slerp(_b, s.fireW);
+      if (hurtW > 0.001 && !e.lower && sampleBone(HURT, e.name, s.hurt, _b)) _a.slerp(_b, hurtW);
+      // mundo = delta * repouso; local = mundo_pai^-1 * mundo
+      // strafe/ré: gira pelve e pernas (e parte da coluna) em torno do eixo vertical; o modelo é espelhado em X, daí o sinal
+      const tw = TWIST_LEG.test(e.name) ? 1 : (TWIST[e.name] || 0);
+      if (tw && Math.abs(s.legYaw) > 0.001) _a.premultiply(_yaw.setFromAxisAngle(_up, -s.legYaw * tw * s.runW));
+      // mira: aplica a rotação acumulada (pelve, pernas e raiz ficam de fora)
+      if ((s.aimW > 0.002 || rw) && !e.lower) _a.premultiply(e.name === 'bip01_spine' ? _R[0] : e.name === 'bip01_spine1' ? _R[1] : _R[2]);
+      // ombreiras: na pose de tiro o braço cruza o peito e arrastava a ombreira para dentro do torso (buraco).
+      // Enquanto a pose de tiro vale, a ombreira acompanha a orientação do peito (spine2) em vez da do braço.
+      if (e.name === 'bip01_spine2') _chest.copy(_a);
+      else if (PAD.test(e.name) && s.fireW > 0.001) _a.slerp(_chest, s.fireW);
+      e.A.copy(_a);
+    }
+    if (rw && rl.ok) reloadArms(rw, rlp);
+    for (const e of rig) {
+      e.W.copy(e.A).multiply(e.restW);
+      const pw = e.parent ? e.parent.W : e.parentRestW;
+      if (pw) { _pw.copy(pw).invert(); e.bone.quaternion.copy(_pw.multiply(e.W)); }
+      else e.bone.quaternion.copy(e.W);
+      // ombreira afastada para fora do ombro (direção lateral no espaço do modelo, convertida para o espaço do osso pai)
+      if (e.side && e.parent) {
+        _v3.set(e.side * PAD_OUT * s.fireW, PAD_UP * s.fireW, -PAD_BACK * s.fireW).applyQuaternion(_pw.copy(e.parent.W).invert());
+        e.bone.position.copy(e.restPos).add(_v3); e.bone.scale.setScalar(1 + PAD_SCALE * s.fireW);
+      }
+    }
+    // oscilação do quadril (bip01)
+    if (hips) {
+      sampleRoot(IDLE, s.idle, _v);
+      if (s.runW > 0.001) { sampleRoot(RUN, s.run, _v2); _v.lerp(_v2, s.runW); }
+      hips.bone.position.copy(hips.restPos).add(_v);
+    }
+    }
+
+    // passos: cada pé "toca o chão" quando desce até a parte baixa da sua própria oscilação vertical
+    if (st.onStep) {
+      for (const f of feet) {
+        f.bone.getWorldPosition(_fp); const y = _fp.y - root.position.y;
+        f.lo = Math.min(y, f.lo + dt * 0.05); f.hi = Math.max(y, f.hi - dt * 0.05);   // extremos recentes (derivam devagar)
+        const span = f.hi - f.lo, moving = st.grounded && s.runW > 0.5 && span > 0.06;
+        if (f.down && (!moving || y > f.lo + span * 0.5)) f.down = false;
+        else if (!f.down && moving && y < f.lo + span * 0.2) { f.down = true; st.onStep(Math.max(0.4, Math.min(st.speed / RUN_REF, 1))); }
+      }
+    }
+
+    if (muzzleNow) {
+      const mz = flash.getWorldPosition(new THREE.Vector3());
+      const dir = mz.clone().sub(handBone.getWorldPosition(new THREE.Vector3())).normalize(); // direção do cano
+      st.onMuzzle(mz, dir);
+    }
+
+    shadow.position.set(root.position.x, st.groundY + 0.03, root.position.z);
+    shadow.scale.setScalar(1 - Math.min((root.position.y - st.groundY) / 5, 0.6));
+  }
+
+  return {
+    root, shadow, update,
+    get dead() { return !!s.die; },
+    // levou um tiro: reinicia o flinch (só se o anterior já passou do pico, para rajadas não travarem o corpo)
+    hit() { if (!s.die && s.hurt > 0.35) s.hurt = 0; },
+    die() { if (!s.die) { s.die = DIES[Math.floor(Math.random() * DIES.length)]; s.diePh = 0; s.hurt = 1; } },
+    revive() { s.die = null; s.hurt = 1; },
+  };
+}

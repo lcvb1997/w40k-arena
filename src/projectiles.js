@@ -1,0 +1,150 @@
+import * as THREE from 'three';
+
+// Projéteis de bolter: um traço luminoso que voa do cano até o ponto da mira e explode em faíscas ao bater.
+const SPEED = 95;        // m/s
+const MAX_RANGE = 140;   // m
+const DAMAGE = 10;       // dano por tiro nos dummies
+const UNIT_DAMAGE = 14;  // dano por tiro no corpo (100 de vida): 8 tiros ≈ 1,4 s de TTK a ~5,6 tiros/s
+const HEAD_MULT = 2.8;   // tiro na cabeça: 14 × 2,8 ≈ 39 → 3 tiros ≈ 0,5 s
+const SPHERES = [[1.66, 0.22, true], [1.2, 0.4, false], [0.7, 0.45, false]]; // [altura, raio, cabeça?]: cabeça, peito, quadril/tronco
+const LEN_CORE = 0.8, LEN_TRAIL = 3.2;
+
+let sparkTex = null;
+function getSparkTex() {
+  if (sparkTex) return sparkTex;
+  const c = document.createElement('canvas'); c.width = c.height = 32;
+  const g = c.getContext('2d');
+  const rg = g.createRadialGradient(16, 16, 0, 16, 16, 15);
+  rg.addColorStop(0, 'rgba(255,255,220,1)'); rg.addColorStop(0.35, 'rgba(255,170,60,0.9)'); rg.addColorStop(1, 'rgba(255,90,10,0)');
+  g.fillStyle = rg; g.fillRect(0, 0, 32, 32);
+  sparkTex = new THREE.CanvasTexture(c); sparkTex.magFilter = sparkTex.minFilter = THREE.NearestFilter; sparkTex.generateMipmaps = false;
+  return sparkTex;
+}
+
+export class Projectiles {
+  constructor(scene, world) {
+    this.scene = scene;
+    this.world = world;
+    this.bolts = [];
+    this.fx = [];
+    this.targets = []; // dummies que recebem dano
+    this.units = [];                       // unidades da batalha {team, pos, alive, isPlayer, damage(n, porTime, atirador)}
+    this.onKill = null; this.onNearMiss = null;   // callbacks: dummy abatido pelo jogador; tiro inimigo passou perto do jogador
+    this.ray = new THREE.Raycaster();
+    // geometria alinhada ao +Z, com a ponta (cabeça) na origem e o rastro para trás (-Z)
+    const core = new THREE.CylinderGeometry(0.035, 0.035, LEN_CORE, 5); core.rotateX(Math.PI / 2); core.translate(0, 0, -LEN_CORE / 2);
+    const trail = new THREE.CylinderGeometry(0.09, 0.004, LEN_TRAIL, 5); trail.rotateX(Math.PI / 2); trail.translate(0, 0, -LEN_TRAIL / 2);
+    this.coreGeo = core; this.trailGeo = trail;
+    this.coreMat = new THREE.MeshBasicMaterial({ color: 0xfff0b0, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false });
+    this.trailMat = new THREE.MeshBasicMaterial({ color: 0xff7a22, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.55, fog: false });
+    this.sparkMat = new THREE.SpriteMaterial({ map: getSparkTex(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false });
+    this.tmpV = new THREE.Vector3(); this.tmpV2 = new THREE.Vector3();
+  }
+
+  // Ponto que o crosshair está mirando (raio saindo da câmera): primeiro obstáculo ou chão; sem nada, 100 m à frente.
+  aimPoint(camera, out) {
+    const dir = camera.getWorldDirection(new THREE.Vector3());
+    const origin = camera.getWorldPosition(new THREE.Vector3());
+    let best = 100;
+    this.ray.set(origin, dir); this.ray.near = 0; this.ray.far = 200;
+    const wh = this.world.raycast(origin, dir, 200);
+    if (wh) best = Math.min(best, wh.distance);
+    for (const d of this.targets) { // o crosshair também "pega" os dummies
+      if (!d.alive) continue;
+      const th = this.ray.intersectObjects(d.meshes, false);
+      if (th.length) best = Math.min(best, th[0].distance);
+    }
+    if (dir.y < -1e-4) best = Math.min(best, -origin.y / dir.y);
+    return out.copy(origin).addScaledVector(dir, best);
+  }
+
+  fire(origin, target, fallbackDir, bodyPoint, team = 'player', shooter = 'player', owner = null) {
+    // 1) cano dentro de um sólido: o tiro explode ali mesmo
+    if (this.world.insideSolid(origin)) { this.impact(origin.clone(), null); return; }
+    // 2) parede entre o corpo e o cano (encostado na estrutura, cano para o outro lado): explode no ponto de contato
+    if (bodyPoint) {
+      const seg = origin.clone().sub(bodyPoint), len = seg.length();
+      if (len > 0.01) {
+        const sd = seg.divideScalar(len);
+        const wh = this.world.raycast(bodyPoint, sd, len);
+        if (wh) { this.impact(wh.point, wh.normal); return; }
+      }
+    }
+    const dir = target.clone().sub(origin);
+    if (dir.length() < 2) dir.copy(fallbackDir); // alvo colado no cano: usa a direção da câmera
+    dir.normalize();
+    const g = new THREE.Group();
+    g.add(new THREE.Mesh(this.coreGeo, this.coreMat), new THREE.Mesh(this.trailGeo, this.trailMat));
+    g.position.copy(origin);
+    g.lookAt(origin.clone().add(dir));
+    this.scene.add(g);
+    this.bolts.push({ g, dir, dist: 0, team, shooter, owner, near: false });
+  }
+
+  impact(point, normal) {
+    // clarão + faíscas que saltam e caem
+    const flash = new THREE.Sprite(this.sparkMat);
+    flash.position.copy(point); flash.scale.setScalar(0.9);
+    this.scene.add(flash);
+    this.fx.push({ obj: flash, life: 0.12, max: 0.12, vel: null, grow: 1.6 });
+    for (let i = 0; i < 7; i++) {
+      const s = new THREE.Sprite(this.sparkMat);
+      s.position.copy(point); s.scale.setScalar(0.13 + Math.random() * 0.08);
+      const v = new THREE.Vector3((Math.random() - 0.5), Math.random() * 0.9 + 0.2, (Math.random() - 0.5)).multiplyScalar(3.5 + Math.random() * 3);
+      if (normal) v.addScaledVector(normal, 2.5);
+      this.scene.add(s);
+      this.fx.push({ obj: s, life: 0.3 + Math.random() * 0.25, max: 0.55, vel: v, grow: 0 });
+    }
+  }
+
+  update(dt) {
+    for (let i = this.bolts.length - 1; i >= 0; i--) {
+      const b = this.bolts[i], p = b.g.position, step = SPEED * dt;
+      // colisão ao longo do trecho percorrido neste quadro
+      this.ray.set(p, b.dir); this.ray.near = 0; this.ray.far = step;
+      const wh = this.world.raycast(p, b.dir, step);
+      let hitT = wh ? wh.distance : Infinity, normal = wh ? wh.normal : null;
+      // alvos de treino (dummies): só levam dano dos tiros do jogador
+      let hitTarget = null, hitUnit = null, headHit = false;
+      if (b.shooter === 'player') for (const d of this.targets) {
+        if (!d.alive) continue;
+        const th = this.ray.intersectObjects(d.meshes, false);
+        if (th.length && th[0].distance < hitT) { hitT = th[0].distance; hitTarget = d; normal = th[0].face ? th[0].face.normal.clone().transformDirection(th[0].object.matrixWorld) : null; }
+      }
+      if (b.dir.y < -1e-4) { const tg = -p.y / b.dir.y; if (tg >= 0 && tg < Math.min(step, hitT)) { hitT = tg; normal = new THREE.Vector3(0, 1, 0); hitTarget = null; } }
+      // unidades da batalha (jogador e bots): esferas no peito e na cabeça; só do time adversário. Tiro que passa perto do jogador = "sob fogo"
+      for (const u of this.units) {
+        if (!u.alive || u.team === b.team) continue;
+        const dx = u.pos.x - p.x, dz = u.pos.z - p.z;
+        if (dx * dx + dz * dz > (step + 4) * (step + 4)) continue;
+        for (const [oy, r, isHead] of SPHERES) {
+          const c = this.tmpV.set(dx, u.pos.y + oy - p.y, dz);
+          const t = Math.max(0, Math.min(step, c.dot(b.dir)));
+          const d = c.sub(this.tmpV2.copy(b.dir).multiplyScalar(t)).length();
+          // a cabeça vem primeiro na lista: vence empates (<=) com as esferas do corpo
+          if (d < r && (t < hitT || (isHead && hitUnit === u && t <= hitT + 0.15))) { hitT = t; hitUnit = u; hitTarget = null; normal = null; headHit = isHead; }
+          else if (u.isPlayer && d < 3 && !b.near) { b.near = true; if (this.onNearMiss) this.onNearMiss(); }
+        }
+      }
+      if (hitT <= step) {
+        if (hitUnit) {
+          this.lastHead = headHit;   // lido pelo callback de abate (main.js) durante damage()
+          if (b.shooter === 'player' && this.onHit) this.onHit(headHit, hitUnit);   // som de acerto (antes do dano, para o abate soar por cima)
+          hitUnit.damage(headHit ? UNIT_DAMAGE * HEAD_MULT : UNIT_DAMAGE, b.team, b.owner);
+          if (headHit && this.onHeadshot && b.shooter === 'player') this.onHeadshot(hitUnit);
+        }
+        if (hitTarget) { const was = hitTarget.alive; hitTarget.damage(DAMAGE); if (was && !hitTarget.alive && this.onKill) this.onKill(hitTarget); }
+        this.impact(p.clone().addScaledVector(b.dir, hitT), normal);
+        this.scene.remove(b.g); this.bolts.splice(i, 1); continue;
+      }
+      p.addScaledVector(b.dir, step); b.dist += step;
+      if (b.dist > MAX_RANGE) { this.scene.remove(b.g); this.bolts.splice(i, 1); }
+    }
+    for (let i = this.fx.length - 1; i >= 0; i--) {
+      const f = this.fx[i]; f.life -= dt;
+      if (f.life <= 0) { this.scene.remove(f.obj); this.fx.splice(i, 1); continue; }
+      if (f.vel) { f.vel.y -= 14 * dt; f.obj.position.addScaledVector(f.vel, dt); }
+      if (f.grow) f.obj.scale.setScalar(f.obj.scale.x + f.grow * dt);
+    }
+  }
+}

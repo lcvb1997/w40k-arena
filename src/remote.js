@@ -1,0 +1,69 @@
+// Jogadores remotos: cada um vira uma "unidade" no Battle (mesma interface dos bots: nome, time, posição, marine, update/dispose),
+// então nametags, colisão de tiros e a animação (andar, mirar, atirar, recarregar) funcionam sem código especial.
+// Movimento: cada um envia o próprio estado. Combate: quem atira detecta o acerto e avisa o host (src/room.js), que mantém vida, abates e placar.
+import * as THREE from 'three';
+import { createMarine } from './marine.js';
+import { CHAPTERS } from './chapters.js';
+import { playShotAt, playStep } from './audio.js';
+
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+export const SEND_HZ = 20;
+
+class RemoteUnit {
+  constructor(battle, info) {
+    const ch = CHAPTERS[info.chapter] || CHAPTERS.ultramarines;
+    this.battle = battle; this.id = info.id; this.name = info.name; this.isPlayer = false; this.isRemote = true;
+    this.team = ch.side === 'loyalist' ? 'loyal' : 'chaos';
+    this.alive = true; this.hp = 100; this.hits = new Map();
+    this.marine = createMarine(ch.model);
+    this.pos = new THREE.Vector3(); this.facing = 0; this.got = false;
+    this.tgt = { x: 0, y: 0, z: 0, f: 0 };
+    this.st = { speed: 0, moveRel: 0, grounded: true, groundY: 0, firing: false, ads: false, reload: -1, aim: null };
+    this.aim = new THREE.Vector3();
+    battle.scene.add(this.marine.root, this.marine.shadow);
+    this.marine.root.visible = this.marine.shadow.visible = false;   // só aparece quando chega o primeiro estado
+  }
+  apply(m) {
+    const t = this.tgt; t.x = m.x; t.y = m.y; t.z = m.z; t.f = m.f;
+    const s = this.st; s.speed = m.s; s.moveRel = m.m; s.grounded = !!m.g; s.groundY = m.gy; s.firing = !!m.fi; s.ads = !!m.ads; s.reload = m.rl;
+    if (m.a) { this.aim.set(m.a[0], m.a[1], m.a[2]); s.aim = this.aim; } else s.aim = null;
+    if (!this.got) { this.got = true; this.pos.set(t.x, t.y, t.z); this.facing = t.f; this.marine.root.visible = this.marine.shadow.visible = true; }
+  }
+  update(dt, cam) {
+    if (!this.got) return;
+    const t = this.tgt, k = Math.min(1, dt * 14);
+    this.pos.x += (t.x - this.pos.x) * k; this.pos.y += (t.y - this.pos.y) * k; this.pos.z += (t.z - this.pos.z) * k;
+    this.facing += wrap(t.f - this.facing) * k;
+    const m = this.marine, s = this.st, b = this.battle;
+    m.root.position.copy(this.pos); m.root.rotation.y = this.facing;
+    const dx = this.pos.x - cam.x, dz = this.pos.z - cam.z, dd = Math.hypot(dx, dz) || 1;
+    m.update(dt, {
+      speed: s.speed, moveRel: s.moveRel, grounded: s.grounded, groundY: s.groundY, firing: s.firing, ads: s.ads, reload: s.reload, aimPoint: s.aim,
+      onShot: () => playShotAt(dd, (dx * b.camRX + dz * b.camRZ) / dd),
+      onStep: (v) => { if (dd < 30) playStep(v * (1 - dd / 30)); },
+    });
+  }
+  damage(n) { this.battle.cb.onRemoteHit?.(this, n); }   // o tiro acertou este jogador: avisa o host, que decide o dano
+  dispose() { this.battle.scene.remove(this.marine.root); this.battle.scene.remove(this.marine.shadow); }
+}
+
+export class RemotePlayers {
+  constructor(battle, net, onChange) { this.battle = battle; this.net = net; this.map = new Map(); this.onChange = onChange; }
+  state(m) {
+    let u = this.map.get(m.id);
+    if (!u) {
+      const info = this.net.player(m.id); if (!info) return;
+      u = new RemoteUnit(this.battle, info); this.map.set(m.id, u);
+      this.battle.bots.push(u); this.battle.units.push(u);
+    }
+    u.apply(m);
+  }
+  remove(id) {
+    const u = this.map.get(id); if (!u) return;
+    this.map.delete(id); u.dispose();
+    this.battle.bots = this.battle.bots.filter((b) => b !== u); this.battle.units = this.battle.units.filter((b) => b !== u);
+    this.battle.projectiles.units = this.battle.units;
+    this.onChange?.();
+  }
+  clear() { for (const id of [...this.map.keys()]) this.remove(id); }
+}

@@ -1,0 +1,466 @@
+import * as THREE from 'three';
+import { CHAPTERS } from './chapters.js';
+import { createMarine, loadMarines } from './marine.js';
+import { buildWorld, ENV_NAMES, GROUND_TEX } from './world.js';
+import { loadEnv } from './env.js';
+import { Player } from './player.js';
+import { ThirdPersonCamera } from './camera.js';
+import { psxUniforms } from './psx.js';
+import { Projectiles } from './projectiles.js';
+import { Dummy } from './dummy.js';
+import { HeroSelect } from './select.js';
+import { Battle, GOAL, TEAM_NAME } from './battle.js';
+import { NameTags } from './nametags.js';
+import { Net } from './net.js';
+import { RemotePlayers, SEND_HZ } from './remote.js';
+import { initAudio, playHit, playKill, playShot, playReload, playStep, playVoice, voiceBusy, playMusic, stopMusic } from './audio.js';
+
+const RES_H = 720; // altura interna (antes 288 = pixelado demais)
+
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+renderer.setPixelRatio(1);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(70, 16 / 9, 0.1, 320);
+const env = await loadEnv(ENV_NAMES, { textures: GROUND_TEX });   // peças e texturas reais do DoW (public/models/env)
+const world = buildWorld(scene, env);
+const player = new Player(world);
+const cam = new ThirdPersonCamera(camera, world);
+const projectiles = new Projectiles(scene, world);
+const dummy = new Dummy(scene, -8, 20); // boneco de treino perto do spawn
+projectiles.targets.push(dummy);
+const _aim = new THREE.Vector3();
+projectiles.onHit = (head, u) => playHit(head, Math.hypot(u.pos.x - player.pos.x, u.pos.z - player.pos.z));   // volume cai com a distância até o alvo   // todo tiro que acerta um marine
+// hitmarker + estalo ao abater alguém (amarelo/mais agudo se foi na cabeça)
+function killMarker(head) {
+  const el = document.getElementById('hm');
+  el.classList.remove('go', 'head'); void el.offsetWidth;
+  if (head) el.classList.add('head');
+  el.classList.add('go');
+  playKill(!!head);
+}
+const teamOf = () => (CHAPTERS[chapterKey].side === 'loyalist' ? 'loyal' : 'chaos');
+const battle = new Battle(scene, world, projectiles, player, {
+  onPlayerKill: (name, head) => { killMarker(head ?? projectiles.lastHead); feed('kill', name); setTimeout(() => say('kill', ['combat'], 0, true, 2), 250); },   // abateu um marine: aviso + grito de combate
+  onPlayerAssist: (name) => feed('assist', name),
+  onPlayerHit: () => {                                                              // levou tiro: voz de dano + vinheta vermelha
+    say('damage', ['damage'], 2.5, true);
+    if (marine) marine.hit();
+    const h = document.getElementById('hit'); h.classList.add('on'); requestAnimationFrame(() => requestAnimationFrame(() => h.classList.remove('on')));
+  },
+  onPlayerDown: (by) => { reloadT = 0; stopReload(); say('die', ['die'], 0, true); document.getElementById('deadBy').textContent = by ? `Killed by ${by}` : ''; document.getElementById('dead').classList.add('show'); },
+  onPlayerRespawn: () => { ammo = MAG; reloadT = 0; document.getElementById('dead').classList.remove('show'); },
+  onEnd: (winner, time) => endMatch(winner, time),
+  onRemoteHit: (u, n) => { net.send({ t: 'hit', v: u.id, d: n, h: projectiles.lastHead ? 1 : 0 }); u.marine.hit(); },   // multiplayer: o host aplica o dano
+});
+const tags = new NameTags(document.getElementById('tags'));
+// confirmação de abate / assistência (centro da tela, some sozinha)
+function feed(kind, name) {
+  const box = document.getElementById('feed'), el = document.createElement('div');
+  el.className = `it ${kind}`;
+  el.innerHTML = kind === 'kill' ? '<small>Eliminated</small><b></b>' : '<small>Assist</small><b></b>';
+  el.lastChild.textContent = name;
+  box.appendChild(el);
+  while (box.children.length > 4) box.firstChild.remove();
+  setTimeout(() => el.remove(), 2800);
+}
+// ---- vozes de combate do jogador (matar / levar tiro) ----
+const lastSay = {};
+function say(key, cats, minGap, force = false, priority = 0) {
+  const now = performance.now() / 1000;
+  if (state !== 'play' || now - (lastSay[key] ?? -99) < minGap || (!force && voiceBusy())) return;
+  lastSay[key] = now;
+  const loyal = CHAPTERS[chapterKey].side === 'loyalist';
+  playVoice(loyal ? 'space_marines' : 'chaos_marines', loyal ? 'tactical' : 'marine', cats, { priority });
+}
+projectiles.onKill = () => { killMarker(false); setTimeout(() => say('kill', ['combat'], 0, true, 2), 250); };   // matou o boneco de treino: grito de combate
+projectiles.onNearMiss = () => say('fire', ['under_fire'], 6);                          // tiro passou perto: "sob fogo"
+// o projétil sai da ponta do cano (posição do clarão) e voa até o ponto que o crosshair está mirando
+function onMuzzle(origin, barrelDir) {
+  // o projétil sai do cano e vai até o ponto que o crosshair está mirando
+  projectiles.aimPoint(camera, _aim);
+  projectiles.fire(origin, _aim, camera.getWorldDirection(new THREE.Vector3()), player.pos.clone().setY(player.pos.y + 1.45), battle.playerTeam || 'player', 'player', battle.playerUnit);
+}
+
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  const rw = Math.round(RES_H * (w / h));
+  renderer.setSize(rw, RES_H, false);
+  psxUniforms.uRes.value.set(rw, RES_H);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+resize();
+
+// ---------- Estado ----------
+let state = 'name'; // name | menu | play | pause | over
+let username = '';
+try { username = localStorage.getItem('w40k_name') || ''; } catch {}
+let chapterKey = 'ultramarines';
+let marine = null;
+
+// marine jogável: criado só ao entrar na batalha (no menu quem aparece são os marines do seletor)
+function setChapter(key) {
+  chapterKey = key;
+  if (marine) { scene.remove(marine.root); scene.remove(marine.shadow); }
+  marine = createMarine(CHAPTERS[key].model);
+  scene.add(marine.root, marine.shadow);
+  document.getElementById('hudChapter').textContent = CHAPTERS[key].name;
+}
+
+// ---------- UI ----------
+const $ = (id) => document.getElementById(id);
+let select = null; // HeroSelect (criado depois do carregamento dos modelos)
+
+function show(id, on) { $(id).classList.toggle('show', on); }
+function describe(key, ch) {
+  chapterKey = key;
+  if (typeof net !== 'undefined' && net.connected && !mp) net.send({ t: 'set', chapter: key });
+  $('selName').textContent = ch.name;
+  $('selMotto').textContent = `“${ch.motto}”`;
+  $('selDesc').textContent = ch.desc;
+  $('selName').className = ch.side;
+}
+// ---- tela de nome de usuário (vem antes da seleção de personagem) ----
+function openName() {
+  state = 'name';
+  select.show(false);
+  show('menu', false); show('pause', false); show('result', false); show('nameScreen', true);
+  $('score').classList.remove('show'); $('hp').classList.remove('show'); $('dead').classList.remove('show');
+  $('hud').classList.remove('show'); $('cross').classList.remove('show'); $('ammo').classList.remove('show');
+  $('nameErr').textContent = ''; $('nameInput').value = username;
+  setTimeout(() => { $('nameInput').focus(); $('nameInput').select(); }, 0);
+}
+function confirmName() {
+  const v = $('nameInput').value.trim();
+  if (v.length < 3) { $('nameErr').textContent = 'At least 3 characters'; return; }
+  if (!/^[A-Za-z0-9_.\-]+$/.test(v)) { $('nameErr').textContent = 'Only letters, numbers, _ - .'; return; }
+  username = v;
+  try { localStorage.setItem('w40k_name', v); } catch {}
+  show('nameScreen', false);
+  $('nameInput').blur();
+  enterMenu();
+}
+$('nameOk').addEventListener('click', confirmName);
+$('nameInput').addEventListener('keydown', (e) => { e.stopPropagation(); if (e.code === 'Enter' || e.code === 'NumpadEnter') confirmName(); });
+$('nameBtn').addEventListener('click', () => { if (state === 'menu') openName(); });
+function enterMenu() {
+  if (mp) { net.send({ t: 'leave_match' }); mp = false; remotes.clear(); }
+  state = 'menu'; stopMusic();
+  $('nameBtn').textContent = username;
+  player.reset();
+  battle.dispose();
+  if (marine) { scene.remove(marine.root); scene.remove(marine.shadow); marine = null; }
+  select.show(true);
+  show('result', false); $('dead').classList.remove('show'); $('score').classList.remove('show'); $('hp').classList.remove('show');
+  show('menu', true); show('pause', false); $('hud').classList.remove('show'); $('cross').classList.remove('show'); $('ammo').classList.remove('show');
+  lobbyShow(net.connected || (!!urlRoom && !roomOffered)); roomOffered = true; lobbyRender();
+}
+function startPlay() {
+  initAudio();
+  lobbyShow(false);
+  state = 'play';
+  select.show(false);
+  setChapter(chapterKey);
+  camera.fov = cam.baseFov; camera.updateProjectionMatrix();
+  show('menu', false); show('pause', false); $('hud').classList.add('show'); $('cross').classList.add('show'); $('ammo').classList.add('show');
+  beginMatch();
+  canvas.requestPointerLock();
+}
+// ---------- Partida: 15 x 15 bots, primeiro time a GOAL abates vence ----------
+function beginMatch() {
+  remotes.clear();
+  ammo = MAG; reloadT = 0;
+  battle.start(teamOf(), username);
+  tags.clear(); $('feed').textContent = '';
+  cam.yaw = teamOf() === 'chaos' ? Math.PI : 0; cam.pitch = 0.22;   // olha para a praça (o Imperium nasce ao sul, o Chaos ao norte)
+  battle.mpId = mp ? net.id : null;
+  show('result', false); $('dead').classList.remove('show');
+  $('score').classList.add('show'); $('hp').classList.add('show');
+  $('scLabelA').textContent = TEAM_NAME.loyal; $('scLabelB').textContent = TEAM_NAME.chaos; $('scGoal').textContent = GOAL;
+  $('score').dataset.me = teamOf();
+}
+const fmtTime = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+function endMatch(winner, time) {
+  state = 'over'; wheelSet(false); firing = false; cam.zoomWant = 0;
+  if (document.pointerLockElement) document.exitPointerLock();
+  const won = winner === teamOf();
+  $('resTitle').textContent = won ? 'Victory' : 'Defeat';
+  $('resTitle').className = won ? 'win' : 'lose';
+  $('resSub').textContent = `${TEAM_NAME[winner]} reached ${GOAL} kills in ${fmtTime(time)} · Imperium ${battle.score.loyal} × ${battle.score.chaos} Chaos`;
+  show('result', true); $('dead').classList.remove('show');
+  playMusic(winner);   // vitória: tema do seu time; derrota: tema de quem venceu
+}
+$('again').addEventListener('click', () => { stopMusic(); if (mp) return enterMenu(); state = 'play'; beginMatch(); canvas.requestPointerLock(); });   // multiplayer: volta ao lobby, o host inicia de novo
+$('resChange').addEventListener('click', enterMenu);
+function setSide(side) {
+  select.setSide(side);
+  $('facBtn').textContent = side === 'loyalist' ? 'Chaos Legions' : 'Imperium';
+  $('facTitle').textContent = side === 'loyalist' ? 'Space Marines · Imperium' : 'Chaos Space Marines · Traitor Legions';
+}
+$('facBtn').addEventListener('click', () => setSide(select.side === 'loyalist' ? 'chaos' : 'loyalist'));
+window.addEventListener('keydown', (e) => {
+  if (state !== 'menu' || !select) return;
+  if (e.code === 'ArrowRight') select.step(1);
+  else if (e.code === 'ArrowLeft') select.step(-1);
+  else if (e.code === 'Enter' && !net.connected) startPlay();
+});
+$('start').addEventListener('click', startPlay);
+$('resume').addEventListener('click', () => { state = 'play'; show('pause', false); canvas.requestPointerLock(); });
+$('change').addEventListener('click', enterMenu);
+
+document.addEventListener('pointerlockchange', () => {
+  if (document.pointerLockElement !== canvas && state === 'play') {
+    state = 'pause'; show('pause', true); if (wheel.open) wheelSet(false);
+  }
+});
+canvas.addEventListener('click', () => {
+  if (state === 'play' && document.pointerLockElement !== canvas) canvas.requestPointerLock();
+});
+
+// ---------- Roda de comandos (segurar Q, mover o mouse, soltar) ----------
+// Cada comando toca uma fala do marine comum: Imperium = pasta `tactical` (vozes baixadas), Chaos = pasta `marine`.
+const WHEEL = [ // ângulo (0 = cima, horário) -> categorias de voz
+  { cats: ['attack', 'combat'] },     // cima: atacar
+  { cats: ['charge'] },               // direita: avançar
+  { cats: ['move'] },                 // baixo: mover (indo para o local)
+  { cats: ['spotting_enemy'] },       // esquerda: inimigo avistado
+];
+const wheel = { open: false, x: 0, y: 0, sel: -1 };
+const WHEEL_R = 70, WHEEL_DEAD = 22;
+function wheelSet(on) {
+  wheel.open = on; wheel.x = wheel.y = 0; wheel.sel = -1;
+  $('wheel').classList.toggle('show', on);
+  if (on) { firing = false; cam.zoomWant = 0; wheelDraw(); }
+}
+function wheelMove(dx, dy) {
+  wheel.x += dx; wheel.y += dy;
+  const l = Math.hypot(wheel.x, wheel.y);
+  if (l > WHEEL_R) { wheel.x *= WHEEL_R / l; wheel.y *= WHEEL_R / l; }
+  const a = Math.atan2(wheel.x, -wheel.y); // 0 = cima
+  wheel.sel = l < WHEEL_DEAD ? -1 : Math.round((((a % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI / 2)) % 4;
+  wheelDraw();
+}
+function wheelDraw() {
+  $('wheelDot').style.transform = `translate(${wheel.x * 1.6}px, ${wheel.y * 1.6}px)`;
+  document.querySelectorAll('#wheel .opt').forEach((o) => o.classList.toggle('on', +o.dataset.i === wheel.sel));
+}
+function wheelConfirm() {
+  const sel = wheel.sel; wheelSet(false);
+  if (sel < 0) return;
+  const loyal = CHAPTERS[chapterKey].side === 'loyalist';
+  playVoice(loyal ? 'space_marines' : 'chaos_marines', loyal ? 'tactical' : 'marine', WHEEL[sel].cats, { rate: 1 });
+}
+
+// ---------- Input ----------
+const keys = new Set();
+let jumpPressed = false;
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'KeyQ' && !e.repeat && state === 'play') wheelSet(true);
+  if (e.code === 'KeyR' && !e.repeat && state === 'play') startReload();
+  if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) jumpPressed = true; }
+  keys.add(e.code);
+});
+window.addEventListener('keyup', (e) => { keys.delete(e.code); if (e.code === 'KeyQ' && wheel.open) wheelConfirm(); });
+window.addEventListener('blur', () => { if (wheel.open) wheelSet(false); keys.clear(); firing = false; cam.zoomWant = 0; });
+let firing = false;
+// ---------- Munição ----------
+const MAG = 30, RELOAD_TIME = 2.4; // 30 balas por pente; reserva infinita (por enquanto)
+let ammo = MAG, reloadT = 0, reloadSrc = null;
+function stopReload() { try { reloadSrc && reloadSrc.stop(); } catch {} reloadSrc = null; }
+function startReload() {
+  if (reloadT > 0 || ammo >= MAG || battle.playerDead) return;
+  reloadT = RELOAD_TIME; reloadSrc = playReload();
+}
+function onShot() { ammo--; playShot(); if (ammo <= 0) startReload(); }
+function updateAmmoHud() {
+  $('ammoN').textContent = ammo;
+  $('ammo').classList.toggle('empty', ammo <= 8);
+  $('ammo').classList.toggle('reloading', reloadT > 0);
+  $('ammoMsg').textContent = reloadT > 0 ? 'reloading' : ammo <= 8 ? 'R to reload' : '';
+}
+document.addEventListener('contextmenu', (e) => e.preventDefault());
+document.addEventListener('mousedown', (e) => { if (e.button === 2 && state === 'play') cam.zoomWant = 1; });
+document.addEventListener('mouseup', (e) => { if (e.button === 2) cam.zoomWant = 0; });
+document.addEventListener('mousedown', (e) => { if (e.button === 0 && state === 'play' && !wheel.open && document.pointerLockElement === canvas) firing = true; });
+document.addEventListener('mouseup', (e) => { if (e.button === 0) firing = false; });
+document.addEventListener('mousemove', (e) => {
+  if (state === 'play' && document.pointerLockElement === canvas) { if (wheel.open) wheelMove(e.movementX, e.movementY); else cam.look(e.movementX, e.movementY); }
+});
+
+let _sc = '';
+function updateScoreHud() {
+  if (state === 'menu') return;
+  const a = battle.score.loyal, b = battle.score.chaos, hp = Math.max(0, Math.round(battle.playerUnit.hp));
+  const key = `${a}|${b}|${hp}|${Math.floor(battle.time)}`;
+  if (key === _sc) return; _sc = key;
+  $('scA').textContent = a; $('scB').textContent = b; $('scTime').textContent = fmtTime(battle.time);
+  $('barA').style.width = `${Math.min(100, a / GOAL * 100)}%`; $('barB').style.width = `${Math.min(100, b / GOAL * 100)}%`;
+  $('hpFill').style.width = `${hp}%`; $('hpN').textContent = hp;
+  $('hp').classList.toggle('low', hp <= 35);
+}
+function readInput() {
+  if (battle.playerDead) { jumpPressed = false; return { x: 0, y: 0, sprint: false, jumpPressed: false, firing: false, aim: true }; }
+  const k = (c) => keys.has(c) ? 1 : 0;
+  const input = {
+    x: k('KeyD') + k('ArrowRight') - k('KeyA') - k('ArrowLeft'),
+    y: k('KeyW') + k('ArrowUp') - k('KeyS') - k('ArrowDown'),
+    sprint: keys.has('ShiftLeft') || keys.has('ShiftRight'),
+    jumpPressed,
+    firing: (firing && reloadT <= 0 && ammo > 0) || cam.zoomWant > 0, // atirando ou mirando (botão direito): anda devagar, sem correr
+    aim: true, // o corpo sempre encara a direção da mira (mouse)
+  };
+  jumpPressed = false;
+  return input;
+}
+
+// ---------- Multiplayer (lobby) ----------
+// Servidor: server/server.mjs (npm run server). Em dev o jogo fala com ws://<host>:8787/ws; hospedado, com a mesma origem (wss:// atrás de HTTPS).
+const net = new Net();
+const remotes = new RemotePlayers(battle, net, () => tags.clear());
+let mp = false, sendT = 0;
+battle.nameOf = (id) => (net.player(id) ? net.player(id).name : '');
+if (import.meta.env.DEV) window.__w40k = { net, remotes, battle, player, camera };   // só em dev: inspeção/teste
+const urlRoom = (new URLSearchParams(location.search).get('room') || '').toUpperCase().slice(0, 5);   // link de convite: ?room=CODIGO
+let roomOffered = false;
+$('lbCode').value = urlRoom;
+function lobbyShow(on) { $('lobby').classList.toggle('show', on); $('mpBtn').style.display = on ? 'none' : ''; }
+function lobbyRender() {
+  const on = net.connected;
+  $('lbConnect').style.display = on ? 'none' : ''; $('lbRoom').style.display = on ? 'block' : 'none';
+  $('start').style.display = on ? 'none' : '';   // conectado: quem inicia a partida é o host pelo painel
+  if (!on) return;
+  $('lbCodeShow').textContent = net.code || '';
+  const L = net.lobby, me = net.me(), list = $('lbList'); list.textContent = '';
+  for (const p of L.players) {
+    const ch = CHAPTERS[p.chapter], row = document.createElement('div'), nm = document.createElement('b'), c = document.createElement('small'), st = document.createElement('small');
+    row.className = 'row'; nm.textContent = p.name + (p.id === net.id ? ' (you)' : '');
+    c.textContent = ch ? ch.name : p.chapter; c.className = ch ? ch.side : '';
+    if (p.id === L.host) { st.textContent = 'host'; st.className = 'host'; } else if (p.inMatch) st.textContent = 'in match'; else if (p.ready) { st.textContent = 'ready'; st.className = 'ok'; }
+    row.append(nm, c, st); list.appendChild(row);
+  }
+  const inPlay = L.phase === 'play', joinable = inPlay && me && !me.inMatch;
+  $('lbReady').style.display = inPlay ? 'none' : '';
+  $('lbReady').textContent = me && me.ready ? 'Not ready' : 'Ready';
+  $('lbStart').style.display = joinable || (!inPlay && net.isHost) ? '' : 'none';
+  $('lbStart').textContent = joinable ? 'Join match' : 'Start match';
+  const others = L.players.filter((p) => p.id !== L.host), rdy = others.filter((p) => p.ready).length;
+  $('lbHint').textContent = inPlay ? 'Match in progress' : net.isHost ? `${rdy}/${others.length} ready · pick your marine (← →) and start anytime` : 'Waiting for the host · pick your marine with ← →';
+}
+async function lobbyEnter(how) {
+  $('lbErr').textContent = ''; $('lbJoin').disabled = $('lbCreate').disabled = true;
+  $(how === 'host' ? 'lbCreate' : 'lbJoin').textContent = 'Connecting…';
+  try { await (how === 'host' ? net.host(username, chapterKey) : net.join($('lbCode').value, username, chapterKey)); }
+  catch (e) { $('lbErr').textContent = e.message; }
+  $('lbCreate').textContent = 'Create room'; $('lbJoin').textContent = 'Join';
+  $('lbJoin').disabled = $('lbCreate').disabled = false; lobbyRender();
+}
+net.on('lobby', lobbyRender)
+  .on('start', () => { if (state === 'menu') { mp = true; startPlay(); } })
+  .on('st', (m) => { if (mp) remotes.state(m); })
+  .on('gone', (m) => remotes.remove(m.id))
+  .on('hp', (m) => battle.mpHp(m.hp))
+  .on('kill', (m) => battle.mpKill(m))
+  .on('respawn', (m) => battle.mpRespawn(m))
+  .on('score', (m) => battle.mpScore(m))
+  .on('end', (m) => { if (mp) battle.mpEnd(m); })
+  .on('close', () => {
+    remotes.clear(); mp = false;
+    if (state === 'play' || state === 'pause' || state === 'over') { if (document.pointerLockElement) document.exitPointerLock(); enterMenu(); }
+    lobbyRender(); lobbyShow(true); $('lbErr').textContent = 'Disconnected (the room was closed)';
+  });
+$('mpBtn').addEventListener('click', () => { if (state === 'menu') { lobbyShow(true); lobbyRender(); } });
+$('lbCreate').addEventListener('click', () => lobbyEnter('host'));
+$('lbJoin').addEventListener('click', () => lobbyEnter('join'));
+$('lbCode').addEventListener('keydown', (e) => { e.stopPropagation(); if (e.code === 'Enter' || e.code === 'NumpadEnter') lobbyEnter('join'); });
+$('lbCopy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(`${location.origin}${location.pathname}?room=${net.code}`); $('lbCopy').textContent = 'Copied!'; setTimeout(() => { $('lbCopy').textContent = 'Copy link'; }, 1500); } catch {} });
+$('lbReady').addEventListener('click', () => { const me = net.me(); if (me) net.send({ t: 'set', ready: !me.ready }); });
+$('lbStart').addEventListener('click', () => net.send({ t: net.lobby.phase === 'play' ? 'join_match' : 'start' }));
+$('lbClose').addEventListener('click', () => { net.close(); remotes.clear(); mp = false; lobbyShow(false); lobbyRender(); });
+
+// ---------- Loop ----------
+await loadMarines(Object.values(CHAPTERS).map((c) => c.model));
+select = new HeroSelect(scene, camera, canvas, CHAPTERS, (ch) => createMarine(ch.model), { onSelect: describe, onConfirm: () => { if (!net.connected) startPlay(); }, env });
+setSide('loyalist');
+select.select(chapterKey);
+openName();   // primeiro o nome de usuário; depois a seleção de personagem
+const clock = new THREE.Clock();
+let t = 0, fpsAcc = 0, fpsN = 0;
+
+function frame() {
+  requestAnimationFrame(frame);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  t += dt;
+
+  if (state === 'play') {
+    player.update(dt, readInput(), cam.yaw);
+  } else {
+    readInput();
+    player.vel.set(0, 0, 0);
+  }
+
+  // câmera ANTES do marine: o ponto do crosshair e o tiro precisam da pose atual da câmera (antes ela ficava 1 quadro atrasada)
+  if (state !== 'menu' && state !== 'name') { cam.update(dt, player.pos); camera.updateMatrixWorld(true); }
+  if (marine) {
+  marine.root.position.copy(player.pos);
+  marine.root.rotation.y = player.facing;
+  if (state === 'play') projectiles.aimPoint(camera, _aim); // ponto que o crosshair está mirando
+  const moveRel = player.speed > 0.1 ? Math.atan2(Math.sin(Math.atan2(player.vel.x, player.vel.z) - player.facing), Math.cos(Math.atan2(player.vel.x, player.vel.z) - player.facing)) : 0;
+  marine.update(dt, {
+    speed: state === 'play' ? player.speed : 0,
+    moveRel,
+    grounded: player.grounded,
+    groundY: player.groundY,
+    firing: state === 'play' && firing && reloadT <= 0 && ammo > 0 && !battle.playerDead,
+    onShot,
+    onStep: state === 'play' ? playStep : null,
+    onMuzzle,
+    aimPoint: state === 'play' ? _aim : null,
+    ads: cam.zoomWant > 0,
+    reload: reloadT > 0 ? 1 - reloadT / RELOAD_TIME : -1,   // progresso da animação de recarga (0..1)
+  });
+  }
+  if (mp && marine && net.connected && (state === 'play' || state === 'pause')) {   // posição/animação para os outros jogadores (20 Hz)
+    sendT -= dt;
+    if (sendT <= 0) {
+      sendT = 1 / SEND_HZ;
+      const r = (v) => Math.round(v * 100) / 100, p = player.pos;
+      net.send({ t: 'st', x: r(p.x), y: r(p.y), z: r(p.z), f: r(player.facing), s: r(player.speed), m: r(moveRel), g: player.grounded ? 1 : 0, gy: r(player.groundY),
+        ads: cam.zoomWant > 0 ? 1 : 0, fi: state === 'play' && firing && reloadT <= 0 && ammo > 0 && !battle.playerDead ? 1 : 0,
+        rl: reloadT > 0 ? r(1 - reloadT / RELOAD_TIME) : -1, a: [r(_aim.x), r(_aim.y), r(_aim.z)] });
+    }
+  }
+  if (marine) { if (battle.playerDead && !marine.dead) marine.die(); else if (!battle.playerDead && marine.dead) marine.revive(); }   // caído: animação de morte do DoW
+  battle.update(dt, camera, state === 'play');
+  if (state === 'play') projectiles.update(dt);
+  updateScoreHud();
+  tags.update(dt, camera, battle, state === 'play');
+  world.update(t, camera);
+  dummy.update(dt);
+  if (state === 'play' && reloadT > 0) { reloadT -= dt; if (reloadT <= 0) { reloadT = 0; ammo = MAG; } }
+  updateAmmoHud();
+  $('cross').classList.toggle('fire', state === 'play' && firing && reloadT <= 0 && ammo > 0);
+  $('cross').classList.toggle('reload', reloadT > 0);
+  $('cross').classList.toggle('ads', cam.zoomWant > 0 && state === 'play');
+  if (state !== 'play') cam.zoomWant = 0;
+  $('cross').style.display = state === 'pause' || state === 'over' ? 'none' : '';
+
+  if (state === 'menu') {
+    select.update(dt, t); // o seletor posiciona a própria câmera
+  }
+
+  renderer.render(scene, camera);
+
+  // HUD
+  fpsAcc += dt; fpsN++;
+  if (fpsAcc > 0.5) {
+    $('hudFps').textContent = Math.round(fpsN / fpsAcc);
+    fpsAcc = 0; fpsN = 0;
+  }
+  $('hudSpeed').textContent = player.speed.toFixed(1);
+  $('hudState').textContent = !player.grounded ? 'airborne' : player.sprinting ? 'running' : player.moving ? 'walking' : 'idle';
+}
+frame();

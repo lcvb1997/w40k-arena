@@ -1,0 +1,213 @@
+// Sons extraídos do Dawn of War: Dark Crusade (tools/dow/export_audio.py -> public/audio/*.wav).
+let ctx = null;
+const buffers = {};
+const BASE = import.meta.env.BASE_URL;   // './' no build (funciona em qualquer subpasta, ex.: GitHub Pages); '/' no dev
+const NAMES = ['bolter_1', 'bolter_2', 'bolter_3', 'bolter_tail_1', 'bolter_tail_2', 'bolter_tail_3', 'reload', ...Array.from({ length: 6 }, (_, i) => `hit_flesh_${i + 1}`), ...Array.from({ length: 6 }, (_, i) => `hit_armor_${i + 1}`), ...Array.from({ length: 8 }, (_, i) => `step_${i + 1}`)];
+
+// Deve ser chamado a partir de um gesto do usuário (clique em "Entrar na batalha").
+export function initAudio() {
+  if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
+  ctx = new (window.AudioContext || window.webkitAudioContext)();
+  for (const n of NAMES) {
+    fetch(`${BASE}audio/${n}.wav`).then((r) => r.arrayBuffer()).then((b) => ctx.decodeAudioData(b)).then((buf) => { buffers[n] = buf; }).catch(() => {});
+  }
+}
+
+function play(name, { gain = 1, rate = 1 } = {}) {
+  if (!ctx || !buffers[name]) return;
+  const src = ctx.createBufferSource();
+  src.buffer = buffers[name];
+  src.playbackRate.value = rate;
+  const g = ctx.createGain(); g.gain.value = gain;
+  src.connect(g).connect(ctx.destination);
+  src.start();
+  src._g = g;
+  return src;
+}
+
+let last = -1;
+let cur = null;      // tiro anterior ainda soando: {src, g}
+let tailTimer = 0;
+let tailCur = null;  // estampido tocando agora   // estampido agendado para depois do último tiro
+export function playShot() {
+  // Cada tiro é só o 1º estampido seco do bolter. O estampido final (decaimento) só toca se nenhum outro
+  // tiro vier logo depois: tiro único = tiro + estampido; rajada = tiros secos e o estampido no último.
+  clearTimeout(tailTimer);
+  if (tailCur && ctx) { // novo tiro durante o estampido: abafa o estampido
+    const t = ctx.currentTime, g = tailCur.g.gain;
+    g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(0, t + 0.04);
+    tailCur.src.stop(t + 0.05); tailCur = null;
+  }
+  if (cur && ctx) {
+    const t = ctx.currentTime;
+    cur.g.gain.cancelScheduledValues(t); cur.g.gain.setValueAtTime(cur.g.gain.value, t);
+    cur.g.gain.linearRampToValueAtTime(0, t + 0.05);
+    cur.src.stop(t + 0.06);
+  }
+  let i; do { i = 1 + Math.floor(Math.random() * 3); } while (i === last); last = i; // não repete a mesma variação
+  const rate = 0.97 + Math.random() * 0.06;
+  const src = play(`bolter_${i}`, { gain: 0.8, rate });
+  if (!src) return;
+  cur = { src, g: src._g };
+  src.onended = () => { if (cur && cur.src === src) cur = null; };
+  // o estampido entra ainda durante o tiro (sobreposição ~0,15 s com fade-in) para os dois soarem como um só som
+  tailTimer = setTimeout(() => {
+    const t = play(`bolter_tail_${i}`, { gain: 0, rate });
+    if (!t || !ctx) return;
+    tailCur = { src: t, g: t._g }; t.onended = () => { if (tailCur && tailCur.src === t) tailCur = null; };
+    const n = ctx.currentTime;
+    t._g.gain.setValueAtTime(0, n); t._g.gain.linearRampToValueAtTime(0.55, n + 0.12);
+  }, (src.buffer.duration - 0.17) / rate * 1000);
+}
+// Tiro de outro atirador (bots), leve para dezenas de tiros por segundo: só o disparo seco, volume e pan pela posição, limite de vozes.
+let activeOther = 0;
+export function playShotAt(dist, pan = 0) {
+  if (!ctx || dist > 70 || activeOther >= 12) return;
+  const name = `bolter_${1 + Math.floor(Math.random() * 3)}`;
+  if (!buffers[name]) return;
+  const src = ctx.createBufferSource(); src.buffer = buffers[name];
+  src.playbackRate.value = 0.95 + Math.random() * 0.1;
+  const g = ctx.createGain(); g.gain.value = 0.7 / (1 + dist / 7);
+  const nodes = [g];
+  if (ctx.createStereoPanner) { const pn = ctx.createStereoPanner(); pn.pan.value = Math.max(-0.9, Math.min(0.9, pan)); src.connect(pn).connect(g); } else src.connect(g);
+  g.connect(ctx.destination);
+  activeOther++; src.onended = () => { activeOther--; };
+  src.start(0, 0, 0.32);   // só o primeiro disparo, sem estampido
+}
+// Cada tiro do jogador que acerta um marine (Imperium ou Chaos): impacto de bala em armadura pesada do DoW.
+let lastArmor = -1;
+// `dist` = distância (m) entre o atirador e o alvo: quanto mais longe, mais baixo (≈0,32 colado → ≈0,09 a 60 m).
+export function playHit(head = false, dist = 0) {
+  let i; do { i = 1 + Math.floor(Math.random() * 6); } while (i === lastArmor); lastArmor = i;
+  const att = 1 / (1 + dist / 12);
+  play(`hit_armor_${i}`, { gain: (head ? 0.4 : 0.32) * Math.max(0.25, att) * 1.0 + 0.02, rate: (head ? 1.05 : 0.97) + Math.random() * 0.06 });
+}
+// Estalo de abate: impacto de bala em carne do DoW (toca junto do impacto de armadura do tiro final). Se os WAVs ainda não carregaram, usa o estalo sintetizado.
+export function playKill(head = false) {
+  if (!ctx) return;
+  if (buffers.hit_flesh_1 && buffers.hit_armor_1) {
+    play(`hit_flesh_${1 + Math.floor(Math.random() * 6)}`, { gain: head ? 1 : 0.85, rate: (head ? 1.04 : 0.96) + Math.random() * 0.08 });
+    return;
+  }
+  const t = ctx.currentTime, out = ctx.createGain(); out.gain.value = head ? 0.9 : 0.65; out.connect(ctx.destination);
+  const nb = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.05), ctx.sampleRate), d = nb.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 2;
+  const n = ctx.createBufferSource(); n.buffer = nb;
+  const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = head ? 3200 : 2200;
+  n.connect(hp).connect(out); n.start(t);
+  const tone = (f0, f1, dur, type, vol) => {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g).connect(out); o.start(t); o.stop(t + dur + 0.02);
+  };
+  tone(head ? 2600 : 1900, head ? 1500 : 1100, 0.14, 'triangle', 0.5);
+  tone(150, 55, 0.12, 'sine', 0.7);
+}
+export function playReload() { return play('reload', { gain: 0.9 }); }
+
+let lastStep = -1;
+// Passo do marine (DoW, piso duro). `vol` 0..1 (andando < correndo).
+export function playStep(vol = 1) {
+  let i; do { i = 1 + Math.floor(Math.random() * 8); } while (i === lastStep); lastStep = i;
+  play(`step_${i}`, { gain: 0.55 * vol, rate: 0.95 + Math.random() * 0.1 });
+}
+
+// ---------- Vozes (public/audio/voz, ver tools/dow/export_voices.py) ----------
+let voiceManifest = null;
+const voiceBufs = {};      // arquivo -> {buf, t0, t1} (início/fim sem silêncio)
+let voiceCur = null;
+const voiceLast = {};
+function loadManifest() {
+  if (!voiceManifest) voiceManifest = fetch(`${BASE}audio/voz/manifest.json`, { cache: 'no-store' }).then((r) => r.json()).catch(() => { voiceManifest = null; return {}; });
+  return voiceManifest;
+}
+function trimmed(buf) { // corta o silêncio do começo e do fim
+  const x = buf.getChannelData(0), th = 0.02;
+  let a = 0, b = x.length - 1;
+  while (a < b && Math.abs(x[a]) < th) a++;
+  while (b > a && Math.abs(x[b]) < th) b--;
+  return { buf, t0: Math.max(0, a / buf.sampleRate - 0.03), t1: Math.min(buf.duration, b / buf.sampleRate + 0.08) };
+}
+// Toca uma fala aleatória da categoria (uma de cada vez). Devolve a duração (s) ou 0.
+// priority: 2 = grito de combate de abate (nada o interrompe), 0 = demais falas (não cortam uma fala de prioridade maior que ainda toca).
+let voiceCurPri = 0;
+export async function playVoice(faction, unit, cats, { gain = 0.9, rate = 1, priority = 0 } = {}) {
+  if (!ctx) return 0;
+  if (voiceCur && priority < voiceCurPri && voiceBusy()) return 0;
+  const m = (await loadManifest())?.[faction]?.[unit];
+  const list = [].concat(cats).flatMap((c) => m?.[c] || []);
+  if (!list.length) return 0;
+  const key = faction + unit + cats;
+  let f; do { f = list[Math.floor(Math.random() * list.length)]; } while (list.length > 1 && f.file === voiceLast[key]);
+  voiceLast[key] = f.file;
+  let v = voiceBufs[f.file];
+  if (!v) {
+    try { v = voiceBufs[f.file] = trimmed(await ctx.decodeAudioData(await (await fetch(`${BASE}audio/voz/${f.file}`)).arrayBuffer())); } catch { return 0; }
+  }
+  if (voiceCur && priority < voiceCurPri && voiceBusy()) return 0;   // um grito de abate começou enquanto carregava este arquivo
+  if (voiceCur) { try { voiceCur.stop(); } catch {} }
+  voiceCurPri = priority;
+  const src = ctx.createBufferSource(); src.buffer = v.buf;
+  src.playbackRate.value = rate;
+  const g = ctx.createGain(); g.gain.value = gain;
+  src.connect(g).connect(ctx.destination);
+  src.start(0, v.t0, v.t1 - v.t0);
+  voiceCur = src; src.onended = () => { if (voiceCur === src) { voiceCur = null; voiceCurPri = 0; } };
+  voiceUntil = ctx.currentTime + (v.t1 - v.t0) / rate;
+  return (v.t1 - v.t0) / rate;
+}
+// Fala de OUTRO marine (ex.: grito de morte de um bot): não corta a fala do jogador; volume e pan pela distância/posição.
+let activeVox = 0;
+// priority: o grito de abate (combat) ignora o limite de vozes simultâneas; as demais (morte etc.) cedem a ele.
+export async function playVoiceAt(faction, unit, cats, dist, pan = 0, priority = 0) {
+  if (!ctx || dist > 60 || (priority < 2 && activeVox >= 4)) return;
+  const m = (await loadManifest())?.[faction]?.[unit];
+  const list = [].concat(cats).flatMap((c) => m?.[c] || []);
+  if (!list.length) return;
+  const f = list[Math.floor(Math.random() * list.length)];
+  let v = voiceBufs[f.file];
+  if (!v) {
+    try { v = voiceBufs[f.file] = trimmed(await ctx.decodeAudioData(await (await fetch(`${BASE}audio/voz/${f.file}`)).arrayBuffer())); } catch { return; }
+  }
+  const src = ctx.createBufferSource(); src.buffer = v.buf;
+  src.playbackRate.value = 0.95 + Math.random() * 0.1;
+  const g = ctx.createGain(); g.gain.value = 0.9 / (1 + dist / 12);
+  if (ctx.createStereoPanner) { const pn = ctx.createStereoPanner(); pn.pan.value = Math.max(-0.9, Math.min(0.9, pan)); src.connect(pn).connect(g); } else src.connect(g);
+  g.connect(ctx.destination);
+  activeVox++; src.onended = () => { activeVox--; };
+  src.start(0, v.t0, v.t1 - v.t0);
+}
+let voiceUntil = 0;
+export function voiceBusy() { return !!ctx && ctx.currentTime < voiceUntil; }
+
+// ---------- Música de fim de partida (public/audio/victory) ----------
+const THEMES = { loyal: 'Dawn of War - Space Marines Theme.mp3', chaos: 'Dawn of War - Chaos Theme.mp3' };
+let music = null, musicFade = 0;
+// Toca o tema de uma facção ('loyal' | 'chaos') com fade-in. Vitória = tema do seu time; derrota = tema do time que venceu.
+export function playMusic(team, { gain = 0.7, fadeIn = 1.2 } = {}) {
+  stopMusic(0);
+  const a = new Audio(encodeURI(`${BASE}audio/victory/${THEMES[team]}`));
+  a.volume = 0; a.loop = false;
+  a.play().catch(() => {});
+  const t0 = performance.now();
+  clearInterval(musicFade);
+  musicFade = setInterval(() => {
+    const k = Math.min(1, (performance.now() - t0) / (fadeIn * 1000));
+    a.volume = gain * k;
+    if (k >= 1) clearInterval(musicFade);
+  }, 50);
+  music = a;
+}
+export function stopMusic(fadeOut = 0.6) {
+  clearInterval(musicFade);
+  const a = music; music = null;
+  if (!a) return;
+  if (fadeOut <= 0) { a.pause(); return; }
+  const v0 = a.volume, t0 = performance.now();
+  const iv = setInterval(() => {
+    const k = Math.min(1, (performance.now() - t0) / (fadeOut * 1000));
+    a.volume = v0 * (1 - k);
+    if (k >= 1) { clearInterval(iv); a.pause(); }
+  }, 50);
+}

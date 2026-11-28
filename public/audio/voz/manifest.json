@@ -1,0 +1,3669 @@
+{
+ "chaos_marines": {
+  "aspiring": {
+   "attack": [
+    {
+     "file": "chaos_marines/aspiring/attack_1.mp3",
+     "dur": 6.01
+    },
+    {
+     "file": "chaos_marines/aspiring/attack_2.mp3",
+     "dur": 6.8
+    },
+    {
+     "file": "chaos_marines/aspiring/attack_3.mp3",
+     "dur": 8.06
+    },
+    {
+     "file": "chaos_marines/aspiring/attack_4.mp3",
+     "dur": 10.15
+    },
+    {
+     "file": "chaos_marines/aspiring/attack_5.mp3",
+     "dur": 3.04
+    },
+    {
+     "file": "chaos_marines/aspiring/attack_6.mp3",
+     "dur": 4.88
+    }
+   ],
+   "capture": [
+    {
+     "file": "chaos_marines/aspiring/capture_1.mp3",
+     "dur": 1.79
+    },
+    {
+     "file": "chaos_marines/aspiring/capture_2.mp3",
+     "dur": 4.95
+    },
+    {
+     "file": "chaos_marines/aspiring/capture_3.mp3",
+     "dur": 4.9
+    }
+   ],
+   "charge": [
+    {
+     "file": "chaos_marines/aspiring/charge_1.mp3",
+     "dur": 5.8
+    },
+    {
+     "file": "chaos_marines/aspiring/charge_2.mp3",
+     "dur": 5.15
+    },
+    {
+     "file": "chaos_marines/aspiring/charge_3.mp3",
+     "dur": 6.85
+    },
+    {
+     "file": "chaos_marines/aspiring/charge_4.mp3",
+     "dur": 5.99
+    },
+    {
+     "file": "chaos_marines/aspiring/charge_5.mp3",
+     "dur": 1.79
+    },
+    {
+     "file": "chaos_marines/aspiring/charge_6.mp3",
+     "dur": 4.76
+    }
+   ],
+   "combat": [
+    {
+     "file": "chaos_marines/aspiring/combat_1.mp3",
+     "dur": 5.36
+    },
+    {
+     "file": "chaos_marines/aspiring/combat_2.mp3",
+     "dur": 5.06
+    },
+    {
+     "file": "chaos_marines/aspiring/combat_3.mp3",
+     "dur": 5.71
+    },
+    {
+     "file": "chaos_marines/aspiring/combat_4.mp3",
+     "dur": 4.48
+    },
+    {
+     "file": "chaos_marines/aspiring/combat_5.mp3",
+     "dur": 5.87
+    },
+    {
+     "file": "chaos_marines/aspiring/combat_6.mp3",
+     "dur": 4.81
+    },
+    {
+     "file": "chaos_marines/aspiring/combat_7.mp3",
+     "dur": 1.9
+    },
+    {
+     "file": "chaos_marines/aspiring/combat_8.mp3",
+     "dur": 1.56
+    },
+    {
+     "file": "chaos_marines/aspiring/combat_9.mp3",
+     "dur": 1.35
+    },
+    {
+     "file": "chaos_marines/aspiring/combat_10.mp3",
+     "dur": 2.41
+    }
+   ],
+   "damage": [
+    {
+     "file": "chaos_marines/aspiring/damage_1.mp3",
+     "dur": 1.53
+    },
+    {
+     "file": "chaos_marines/aspiring/damage_2.mp3",
+     "dur": 1.21
+    },
+    {
+     "file": "chaos_marines/aspiring/damage_3.mp3",
+     "dur": 1.07
+    },
+    {
+     "file": "chaos_marines/aspiring/damage_4.mp3",
+     "dur": 1.28
+    }
+   ],
+   "die": [
+    {
+     "file": "chaos_marines/aspiring/die_1.mp3",
+     "dur": 1.51
+    },
+    {
+     "file": "chaos_marines/aspiring/die_2.mp3",
+     "dur": 2.09
+    },
+    {
+     "file": "chaos_marines/aspiring/die_3.mp3",
+     "dur": 1.32
+    },
+    {
+     "file": "chaos_marines/aspiring/die_4.mp3",
+     "dur": 1.44
+    },
+    {
+     "file": "chaos_marines/aspiring/die_5.mp3",
+     "dur": 2.28
+    }
+   ],
+   "loadtransport": [
+    {
+     "file": "chaos_marines/aspiring/loadtransport_1.mp3",
+     "dur": 5.8
+    }
+   ],
+   "morale": [
+    {
+     "file": "chaos_marines/aspiring/morale_1.mp3",
+     "dur": 4.5
+    },
+    {
+     "file": "chaos_marines/aspiring/morale_2.mp3",
+     "dur": 7.64
+    },
+    {
+     "file": "chaos_marines/aspiring/morale_3.mp3",
+     "dur": 4.27
+    },
+    {
+     "file": "chaos_marines/aspiring/morale_4.mp3",
+     "dur": 2.9
+    },
+    {
+     "file": "chaos_marines/aspiring/morale_5.mp3",
+     "dur": 6.39
+    }
+   ],
+   "morale_restored": [
+    {
+     "file": "chaos_marines/aspiring/morale_restored_1.mp3",
+     "dur": 3.53
+    },
+    {
+     "file": "chaos_marines/aspiring/morale_restored_2.mp3",
+     "dur": 5.46
+    },
+    {
+     "file": "chaos_marines/aspiring/morale_restored_3.mp3",
+     "dur": 4.23
+    }
+   ],
+   "move": [
+    {
+     "file": "chaos_marines/aspiring/move_1.mp3",
+     "dur": 2.44
+    },
+    {
+     "file": "chaos_marines/aspiring/move_2.mp3",
+     "dur": 5.36
+    },
+    {
+     "file": "chaos_marines/aspiring/move_3.mp3",
+     "dur": 5.34
+    },
+    {
+     "file": "chaos_marines/aspiring/move_4.mp3",
+     "dur": 5.39
+    },
+    {
+     "file": "chaos_marines/aspiring/move_5.mp3",
+     "dur": 3.95
+    },
+    {
+     "file": "chaos_marines/aspiring/move_6.mp3",
+     "dur": 4.53
+    }
+   ],
+   "selection": [
+    {
+     "file": "chaos_marines/aspiring/selection_1.mp3",
+     "dur": 7.34
+    },
+    {
+     "file": "chaos_marines/aspiring/selection_2.mp3",
+     "dur": 6.97
+    },
+    {
+     "file": "chaos_marines/aspiring/selection_3.mp3",
+     "dur": 4.74
+    },
+    {
+     "file": "chaos_marines/aspiring/selection_4.mp3",
+     "dur": 9.38
+    },
+    {
+     "file": "chaos_marines/aspiring/selection_5.mp3",
+     "dur": 7.29
+    },
+    {
+     "file": "chaos_marines/aspiring/selection_6.mp3",
+     "dur": 5.69
+    },
+    {
+     "file": "chaos_marines/aspiring/selection_7.mp3",
+     "dur": 10.63
+    }
+   ],
+   "strategic_point_capture": [
+    {
+     "file": "chaos_marines/aspiring/strategic_point_capture_1.mp3",
+     "dur": 4.5
+    },
+    {
+     "file": "chaos_marines/aspiring/strategic_point_capture_2.mp3",
+     "dur": 3.32
+    },
+    {
+     "file": "chaos_marines/aspiring/strategic_point_capture_3.mp3",
+     "dur": 2.48
+    },
+    {
+     "file": "chaos_marines/aspiring/strategic_point_capture_4.mp3",
+     "dur": 1.79
+    }
+   ],
+   "unit_complete": [
+    {
+     "file": "chaos_marines/aspiring/unit_complete_1.mp3",
+     "dur": 3.0
+    },
+    {
+     "file": "chaos_marines/aspiring/unit_complete_2.mp3",
+     "dur": 4.27
+    }
+   ],
+   "unloadtransport": [
+    {
+     "file": "chaos_marines/aspiring/unloadtransport_1.mp3",
+     "dur": 4.95
+    }
+   ]
+  },
+  "possessed": {
+   "attack": [
+    {
+     "file": "chaos_marines/possessed/attack_1.mp3",
+     "dur": 9.82
+    },
+    {
+     "file": "chaos_marines/possessed/attack_2.mp3",
+     "dur": 5.29
+    },
+    {
+     "file": "chaos_marines/possessed/attack_3.mp3",
+     "dur": 5.5
+    }
+   ],
+   "capture": [
+    {
+     "file": "chaos_marines/possessed/capture_1.mp3",
+     "dur": 6.69
+    },
+    {
+     "file": "chaos_marines/possessed/capture_2.mp3",
+     "dur": 6.59
+    }
+   ],
+   "charge": [
+    {
+     "file": "chaos_marines/possessed/charge_1.mp3",
+     "dur": 7.87
+    },
+    {
+     "file": "chaos_marines/possessed/charge_2.mp3",
+     "dur": 4.71
+    },
+    {
+     "file": "chaos_marines/possessed/charge_3.mp3",
+     "dur": 6.99
+    },
+    {
+     "file": "chaos_marines/possessed/charge_4.mp3",
+     "dur": 7.06
+    },
+    {
+     "file": "chaos_marines/possessed/charge_5.mp3",
+     "dur": 6.41
+    },
+    {
+     "file": "chaos_marines/possessed/charge_6.mp3",
+     "dur": 9.5
+    }
+   ],
+   "combat": [
+    {
+     "file": "chaos_marines/possessed/combat_1.mp3",
+     "dur": 5.8
+    },
+    {
+     "file": "chaos_marines/possessed/combat_2.mp3",
+     "dur": 5.22
+    },
+    {
+     "file": "chaos_marines/possessed/combat_3.mp3",
+     "dur": 1.39
+    },
+    {
+     "file": "chaos_marines/possessed/combat_4.mp3",
+     "dur": 1.67
+    },
+    {
+     "file": "chaos_marines/possessed/combat_5.mp3",
+     "dur": 2.0
+    },
+    {
+     "file": "chaos_marines/possessed/combat_6.mp3",
+     "dur": 1.23
+    }
+   ],
+   "loadtransport": [
+    {
+     "file": "chaos_marines/possessed/loadtransport_1.mp3",
+     "dur": 5.9
+    }
+   ],
+   "morale": [
+    {
+     "file": "chaos_marines/possessed/morale_1.mp3",
+     "dur": 10.63
+    },
+    {
+     "file": "chaos_marines/possessed/morale_2.mp3",
+     "dur": 6.29
+    },
+    {
+     "file": "chaos_marines/possessed/morale_3.mp3",
+     "dur": 4.37
+    },
+    {
+     "file": "chaos_marines/possessed/morale_4.mp3",
+     "dur": 8.15
+    }
+   ],
+   "morale_restored": [
+    {
+     "file": "chaos_marines/possessed/morale_restored_1.mp3",
+     "dur": 6.71
+    },
+    {
+     "file": "chaos_marines/possessed/morale_restored_2.mp3",
+     "dur": 8.78
+    },
+    {
+     "file": "chaos_marines/possessed/morale_restored_3.mp3",
+     "dur": 6.55
+    }
+   ],
+   "move": [
+    {
+     "file": "chaos_marines/possessed/move_1.mp3",
+     "dur": 6.13
+    },
+    {
+     "file": "chaos_marines/possessed/move_2.mp3",
+     "dur": 7.38
+    },
+    {
+     "file": "chaos_marines/possessed/move_3.mp3",
+     "dur": 5.64
+    },
+    {
+     "file": "chaos_marines/possessed/move_4.mp3",
+     "dur": 5.48
+    }
+   ],
+   "selection": [
+    {
+     "file": "chaos_marines/possessed/selection_1.mp3",
+     "dur": 7.36
+    },
+    {
+     "file": "chaos_marines/possessed/selection_2.mp3",
+     "dur": 10.22
+    },
+    {
+     "file": "chaos_marines/possessed/selection_3.mp3",
+     "dur": 9.85
+    },
+    {
+     "file": "chaos_marines/possessed/selection_4.mp3",
+     "dur": 6.83
+    },
+    {
+     "file": "chaos_marines/possessed/selection_5.mp3",
+     "dur": 14.63
+    }
+   ],
+   "strategic_point_capture": [
+    {
+     "file": "chaos_marines/possessed/strategic_point_capture_1.mp3",
+     "dur": 5.53
+    },
+    {
+     "file": "chaos_marines/possessed/strategic_point_capture_2.mp3",
+     "dur": 3.76
+    }
+   ],
+   "unit_complete": [
+    {
+     "file": "chaos_marines/possessed/unit_complete_1.mp3",
+     "dur": 9.33
+    }
+   ],
+   "unloadtransport": [
+    {
+     "file": "chaos_marines/possessed/unloadtransport_1.mp3",
+     "dur": 6.15
+    }
+   ]
+  },
+  "shared": {
+   "attack": [
+    {
+     "file": "chaos_marines/shared/attack_1.mp3",
+     "dur": 2.95
+    },
+    {
+     "file": "chaos_marines/shared/attack_2.mp3",
+     "dur": 3.07
+    },
+    {
+     "file": "chaos_marines/shared/attack_3.mp3",
+     "dur": 3.04
+    },
+    {
+     "file": "chaos_marines/shared/attack_4.mp3",
+     "dur": 2.21
+    },
+    {
+     "file": "chaos_marines/shared/attack_5.mp3",
+     "dur": 4.78
+    },
+    {
+     "file": "chaos_marines/shared/attack_6.mp3",
+     "dur": 4.04
+    },
+    {
+     "file": "chaos_marines/shared/attack_7.mp3",
+     "dur": 4.6
+    }
+   ],
+   "capture": [
+    {
+     "file": "chaos_marines/shared/capture_1.mp3",
+     "dur": 3.16
+    },
+    {
+     "file": "chaos_marines/shared/capture_2.mp3",
+     "dur": 5.09
+    },
+    {
+     "file": "chaos_marines/shared/capture_3.mp3",
+     "dur": 2.53
+    },
+    {
+     "file": "chaos_marines/shared/capture_4.mp3",
+     "dur": 4.69
+    }
+   ],
+   "charge": [
+    {
+     "file": "chaos_marines/shared/charge_1.mp3",
+     "dur": 4.76
+    },
+    {
+     "file": "chaos_marines/shared/charge_2.mp3",
+     "dur": 4.57
+    },
+    {
+     "file": "chaos_marines/shared/charge_3.mp3",
+     "dur": 5.9
+    },
+    {
+     "file": "chaos_marines/shared/charge_4.mp3",
+     "dur": 3.78
+    },
+    {
+     "file": "chaos_marines/shared/charge_5.mp3",
+     "dur": 3.09
+    },
+    {
+     "file": "chaos_marines/shared/charge_6.mp3",
+     "dur": 6.2
+    },
+    {
+     "file": "chaos_marines/shared/charge_7.mp3",
+     "dur": 9.13
+    },
+    {
+     "file": "chaos_marines/shared/charge_8.mp3",
+     "dur": 5.53
+    }
+   ],
+   "combat": [
+    {
+     "file": "chaos_marines/shared/combat_1.mp3",
+     "dur": 3.51
+    },
+    {
+     "file": "chaos_marines/shared/combat_2.mp3",
+     "dur": 2.97
+    },
+    {
+     "file": "chaos_marines/shared/combat_3.mp3",
+     "dur": 4.39
+    },
+    {
+     "file": "chaos_marines/shared/combat_4.mp3",
+     "dur": 7.76
+    },
+    {
+     "file": "chaos_marines/shared/combat_5.mp3",
+     "dur": 3.81
+    },
+    {
+     "file": "chaos_marines/shared/combat_6.mp3",
+     "dur": 4.53
+    },
+    {
+     "file": "chaos_marines/shared/combat_7.mp3",
+     "dur": 3.97
+    },
+    {
+     "file": "chaos_marines/shared/combat_8.mp3",
+     "dur": 1.14
+    },
+    {
+     "file": "chaos_marines/shared/combat_9.mp3",
+     "dur": 1.39
+    },
+    {
+     "file": "chaos_marines/shared/combat_10.mp3",
+     "dur": 1.67
+    },
+    {
+     "file": "chaos_marines/shared/combat_11.mp3",
+     "dur": 2.0
+    },
+    {
+     "file": "chaos_marines/shared/combat_12.mp3",
+     "dur": 1.23
+    }
+   ],
+   "crazy_idle": [
+    {
+     "file": "chaos_marines/shared/crazy_idle_1.mp3",
+     "dur": 3.81
+    },
+    {
+     "file": "chaos_marines/shared/crazy_idle_2.mp3",
+     "dur": 9.98
+    },
+    {
+     "file": "chaos_marines/shared/crazy_idle_3.mp3",
+     "dur": 3.97
+    },
+    {
+     "file": "chaos_marines/shared/crazy_idle_4.mp3",
+     "dur": 5.06
+    }
+   ],
+   "damage": [
+    {
+     "file": "chaos_marines/shared/damage_1.mp3",
+     "dur": 1.37
+    },
+    {
+     "file": "chaos_marines/shared/damage_2.mp3",
+     "dur": 1.18
+    },
+    {
+     "file": "chaos_marines/shared/damage_3.mp3",
+     "dur": 1.18
+    },
+    {
+     "file": "chaos_marines/shared/damage_4.mp3",
+     "dur": 1.39
+    }
+   ],
+   "destroyed_notifications": [
+    {
+     "file": "chaos_marines/shared/destroyed_notifications_1.mp3",
+     "dur": 3.88
+    },
+    {
+     "file": "chaos_marines/shared/destroyed_notifications_2.mp3",
+     "dur": 4.23
+    },
+    {
+     "file": "chaos_marines/shared/destroyed_notifications_3.mp3",
+     "dur": 4.69
+    },
+    {
+     "file": "chaos_marines/shared/destroyed_notifications_4.mp3",
+     "dur": 2.93
+    },
+    {
+     "file": "chaos_marines/shared/destroyed_notifications_5.mp3",
+     "dur": 3.72
+    }
+   ],
+   "die": [
+    {
+     "file": "chaos_marines/shared/die_1.mp3",
+     "dur": 2.95
+    },
+    {
+     "file": "chaos_marines/shared/die_2.mp3",
+     "dur": 2.88
+    },
+    {
+     "file": "chaos_marines/shared/die_3.mp3",
+     "dur": 3.74
+    },
+    {
+     "file": "chaos_marines/shared/die_4.mp3",
+     "dur": 3.99
+    }
+   ],
+   "loadtransport": [
+    {
+     "file": "chaos_marines/shared/loadtransport_1.mp3",
+     "dur": 2.65
+    },
+    {
+     "file": "chaos_marines/shared/loadtransport_2.mp3",
+     "dur": 3.34
+    }
+   ],
+   "morale": [
+    {
+     "file": "chaos_marines/shared/morale_1.mp3",
+     "dur": 3.25
+    },
+    {
+     "file": "chaos_marines/shared/morale_2.mp3",
+     "dur": 3.9
+    },
+    {
+     "file": "chaos_marines/shared/morale_3.mp3",
+     "dur": 3.58
+    },
+    {
+     "file": "chaos_marines/shared/morale_4.mp3",
+     "dur": 5.64
+    },
+    {
+     "file": "chaos_marines/shared/morale_5.mp3",
+     "dur": 3.41
+    }
+   ],
+   "morale_restored": [
+    {
+     "file": "chaos_marines/shared/morale_restored_1.mp3",
+     "dur": 3.6
+    },
+    {
+     "file": "chaos_marines/shared/morale_restored_2.mp3",
+     "dur": 6.29
+    },
+    {
+     "file": "chaos_marines/shared/morale_restored_3.mp3",
+     "dur": 4.76
+    },
+    {
+     "file": "chaos_marines/shared/morale_restored_4.mp3",
+     "dur": 4.76
+    }
+   ],
+   "move": [
+    {
+     "file": "chaos_marines/shared/move_1.mp3",
+     "dur": 2.83
+    },
+    {
+     "file": "chaos_marines/shared/move_2.mp3",
+     "dur": 3.81
+    },
+    {
+     "file": "chaos_marines/shared/move_3.mp3",
+     "dur": 2.93
+    },
+    {
+     "file": "chaos_marines/shared/move_4.mp3",
+     "dur": 4.23
+    },
+    {
+     "file": "chaos_marines/shared/move_5.mp3",
+     "dur": 3.83
+    },
+    {
+     "file": "chaos_marines/shared/move_6.mp3",
+     "dur": 3.83
+    }
+   ],
+   "selection": [
+    {
+     "file": "chaos_marines/shared/selection_1.mp3",
+     "dur": 2.72
+    },
+    {
+     "file": "chaos_marines/shared/selection_2.mp3",
+     "dur": 4.53
+    },
+    {
+     "file": "chaos_marines/shared/selection_3.mp3",
+     "dur": 1.97
+    },
+    {
+     "file": "chaos_marines/shared/selection_4.mp3",
+     "dur": 2.3
+    },
+    {
+     "file": "chaos_marines/shared/selection_5.mp3",
+     "dur": 2.58
+    }
+   ],
+   "strategic_point_capture": [
+    {
+     "file": "chaos_marines/shared/strategic_point_capture_1.mp3",
+     "dur": 2.35
+    },
+    {
+     "file": "chaos_marines/shared/strategic_point_capture_2.mp3",
+     "dur": 5.55
+    }
+   ],
+   "under_fire": [
+    {
+     "file": "chaos_marines/shared/under_fire_1.mp3",
+     "dur": 3.04
+    },
+    {
+     "file": "chaos_marines/shared/under_fire_2.mp3",
+     "dur": 3.13
+    },
+    {
+     "file": "chaos_marines/shared/under_fire_3.mp3",
+     "dur": 2.79
+    },
+    {
+     "file": "chaos_marines/shared/under_fire_4.mp3",
+     "dur": 2.76
+    }
+   ],
+   "unit_complete": [
+    {
+     "file": "chaos_marines/shared/unit_complete_1.mp3",
+     "dur": 3.18
+    }
+   ],
+   "unloadtransport": [
+    {
+     "file": "chaos_marines/shared/unloadtransport_1.mp3",
+     "dur": 2.21
+    },
+    {
+     "file": "chaos_marines/shared/unloadtransport_2.mp3",
+     "dur": 1.63
+    },
+    {
+     "file": "chaos_marines/shared/unloadtransport_3.mp3",
+     "dur": 3.04
+    }
+   ],
+   "ability_deepstrike": [
+    {
+     "file": "chaos_marines/shared/ability_deepstrike_1.mp3",
+     "dur": 5.27
+    },
+    {
+     "file": "chaos_marines/shared/ability_deepstrike_2.mp3",
+     "dur": 3.32
+    },
+    {
+     "file": "chaos_marines/shared/ability_deepstrike_3.mp3",
+     "dur": 2.25
+    }
+   ],
+   "spotting_chaos_marine": [
+    {
+     "file": "chaos_marines/shared/spotting_chaos_marine_1.mp3",
+     "dur": 3.55
+    },
+    {
+     "file": "chaos_marines/shared/spotting_chaos_marine_2.mp3",
+     "dur": 4.92
+    },
+    {
+     "file": "chaos_marines/shared/spotting_chaos_marine_3.mp3",
+     "dur": 3.9
+    }
+   ],
+   "spotting_daemon": [
+    {
+     "file": "chaos_marines/shared/spotting_daemon_1.mp3",
+     "dur": 5.04
+    }
+   ],
+   "spotting_eldar": [
+    {
+     "file": "chaos_marines/shared/spotting_eldar_1.mp3",
+     "dur": 3.34
+    },
+    {
+     "file": "chaos_marines/shared/spotting_eldar_2.mp3",
+     "dur": 5.04
+    }
+   ],
+   "spotting_enemy": [
+    {
+     "file": "chaos_marines/shared/spotting_enemy_1.mp3",
+     "dur": 2.88
+    },
+    {
+     "file": "chaos_marines/shared/spotting_enemy_2.mp3",
+     "dur": 2.65
+    },
+    {
+     "file": "chaos_marines/shared/spotting_enemy_3.mp3",
+     "dur": 4.11
+    }
+   ],
+   "spotting_monstrosity": [
+    {
+     "file": "chaos_marines/shared/spotting_monstrosity_1.mp3",
+     "dur": 4.81
+    },
+    {
+     "file": "chaos_marines/shared/spotting_monstrosity_2.mp3",
+     "dur": 4.92
+    }
+   ],
+   "spotting_ork": [
+    {
+     "file": "chaos_marines/shared/spotting_ork_1.mp3",
+     "dur": 3.13
+    },
+    {
+     "file": "chaos_marines/shared/spotting_ork_2.mp3",
+     "dur": 3.44
+    },
+    {
+     "file": "chaos_marines/shared/spotting_ork_3.mp3",
+     "dur": 4.06
+    }
+   ],
+   "spotting_space_marine": [
+    {
+     "file": "chaos_marines/shared/spotting_space_marine_1.mp3",
+     "dur": 3.97
+    },
+    {
+     "file": "chaos_marines/shared/spotting_space_marine_2.mp3",
+     "dur": 5.6
+    },
+    {
+     "file": "chaos_marines/shared/spotting_space_marine_3.mp3",
+     "dur": 3.95
+    }
+   ]
+  },
+  "marine": {
+   "ability_deepstrike": [
+    {
+     "file": "chaos_marines/marine/marine/ability/deepstrike/horror_1.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/ability/deepstrike/horror_2.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/ability/deepstrike/horror_3.mp3"
+    }
+   ],
+   "attack": [
+    {
+     "file": "chaos_marines/marine/marine/attack/400870.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/attack/400871.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/attack/400872.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/attack/400873.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/attack/400874.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/attack/400875.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/attack/400876.mp3"
+    }
+   ],
+   "capture": [
+    {
+     "file": "chaos_marines/marine/marine/capture/400980.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/capture/400981.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/capture/400982.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/capture/400983.mp3"
+    }
+   ],
+   "charge": [
+    {
+     "file": "chaos_marines/marine/marine/charge/401180.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/charge/401181.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/charge/401182.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/charge/401183.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/charge/401184.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/charge/401185.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/charge/401186.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/charge/401187.mp3"
+    }
+   ],
+   "combat": [
+    {
+     "file": "chaos_marines/marine/marine/combat/401160.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/combat/401161.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/combat/401162.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/combat/401163.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/combat/401164.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/combat/401165.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/combat/hit_1.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/combat/hit_2.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/combat/hit_3.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/combat/hit_4.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/combat/hit_5.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/combat/hit_6.mp3"
+    }
+   ],
+   "crazy_idle": [
+    {
+     "file": "chaos_marines/marine/marine/crazy_idle/idle_1.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/crazy_idle/idle_2.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/crazy_idle/idle_3.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/crazy_idle/idle_4.mp3"
+    }
+   ],
+   "damage": [
+    {
+     "file": "chaos_marines/marine/marine/damage/damage_1.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/damage/damage_2.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/damage/damage_3.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/damage/damage_4.mp3"
+    }
+   ],
+   "destroyed_notifications": [
+    {
+     "file": "chaos_marines/marine/marine/destroyed_notifications/401120.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/destroyed_notifications/401121.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/destroyed_notifications/401122.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/destroyed_notifications/401123.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/destroyed_notifications/401124.mp3"
+    }
+   ],
+   "die": [
+    {
+     "file": "chaos_marines/marine/marine/die/die_1.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/die/die_2.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/die/die_3.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/die/die_4.mp3"
+    }
+   ],
+   "loadtransport": [
+    {
+     "file": "chaos_marines/marine/marine/loadtransport/400900.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/loadtransport/400901.mp3"
+    }
+   ],
+   "morale": [
+    {
+     "file": "chaos_marines/marine/marine/morale/401130.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/morale/401131.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/morale/401132.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/morale/401133.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/morale/401134.mp3"
+    }
+   ],
+   "morale_restored": [
+    {
+     "file": "chaos_marines/marine/marine/morale_restored/401150.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/morale_restored/401151.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/morale_restored/401152.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/morale_restored/401153.mp3"
+    }
+   ],
+   "move": [
+    {
+     "file": "chaos_marines/marine/marine/move/400840.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/move/400841.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/move/400842.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/move/400843.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/move/400844.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/move/400845.mp3"
+    }
+   ],
+   "selection": [
+    {
+     "file": "chaos_marines/marine/marine/selection/400810.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/selection/400811.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/selection/400812.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/selection/400813.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/selection/400814.mp3"
+    }
+   ],
+   "spotting_chaos_marine": [
+    {
+     "file": "chaos_marines/marine/marine/spotting/chaos_marine/401030.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/spotting/chaos_marine/401031.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/spotting/chaos_marine/401032.mp3"
+    }
+   ],
+   "spotting_daemon": [
+    {
+     "file": "chaos_marines/marine/marine/spotting/daemon/401080.mp3"
+    }
+   ],
+   "spotting_eldar": [
+    {
+     "file": "chaos_marines/marine/marine/spotting/eldar/401050.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/spotting/eldar/401051.mp3"
+    }
+   ],
+   "spotting_enemy": [
+    {
+     "file": "chaos_marines/marine/marine/spotting/enemy/401010.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/spotting/enemy/401011.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/spotting/enemy/401012.mp3"
+    }
+   ],
+   "spotting_monstrosity": [
+    {
+     "file": "chaos_marines/marine/marine/spotting/monstrosity/401100.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/spotting/monstrosity/401101.mp3"
+    }
+   ],
+   "spotting_ork": [
+    {
+     "file": "chaos_marines/marine/marine/spotting/ork/401040.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/spotting/ork/401041.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/spotting/ork/401042.mp3"
+    }
+   ],
+   "spotting_space_marine": [
+    {
+     "file": "chaos_marines/marine/marine/spotting/space_marine/401020.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/spotting/space_marine/401021.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/spotting/space_marine/401022.mp3"
+    }
+   ],
+   "strategic_point_capture": [
+    {
+     "file": "chaos_marines/marine/marine/strategic_point_capture/401000.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/strategic_point_capture/401001.mp3"
+    }
+   ],
+   "under_fire": [
+    {
+     "file": "chaos_marines/marine/marine/under_fire/401061.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/under_fire/401062.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/under_fire/401063.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/under_fire/401064.mp3"
+    }
+   ],
+   "unit_complete": [
+    {
+     "file": "chaos_marines/marine/marine/unit_complete/400800.mp3"
+    }
+   ],
+   "unloadtransport": [
+    {
+     "file": "chaos_marines/marine/marine/unloadtransport/400910.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/unloadtransport/400911.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/unloadtransport/400912.mp3"
+    }
+   ]
+  }
+ },
+ "space_marines": {
+  "assault": {
+   "attack": [
+    {
+     "file": "space_marines/assault/attack_1.mp3",
+     "dur": 3.16
+    },
+    {
+     "file": "space_marines/assault/attack_2.mp3",
+     "dur": 2.88
+    },
+    {
+     "file": "space_marines/assault/attack_3.mp3",
+     "dur": 4.76
+    },
+    {
+     "file": "space_marines/assault/attack_4.mp3",
+     "dur": 4.06
+    },
+    {
+     "file": "space_marines/assault/attack_5.mp3",
+     "dur": 4.9
+    },
+    {
+     "file": "space_marines/assault/attack_6.mp3",
+     "dur": 4.78
+    },
+    {
+     "file": "space_marines/assault/attack_7.mp3",
+     "dur": 6.57
+    },
+    {
+     "file": "space_marines/assault/attack_8.mp3",
+     "dur": 7.27
+    },
+    {
+     "file": "space_marines/assault/attack_9.mp3",
+     "dur": 6.94
+    }
+   ],
+   "capture": [
+    {
+     "file": "space_marines/assault/capture_1.mp3",
+     "dur": 3.65
+    },
+    {
+     "file": "space_marines/assault/capture_2.mp3",
+     "dur": 3.51
+    },
+    {
+     "file": "space_marines/assault/capture_3.mp3",
+     "dur": 4.5
+    },
+    {
+     "file": "space_marines/assault/capture_4.mp3",
+     "dur": 3.44
+    },
+    {
+     "file": "space_marines/assault/capture_5.mp3",
+     "dur": 5.11
+    }
+   ],
+   "combat": [
+    {
+     "file": "space_marines/assault/combat_1.mp3",
+     "dur": 4.71
+    },
+    {
+     "file": "space_marines/assault/combat_2.mp3",
+     "dur": 1.97
+    },
+    {
+     "file": "space_marines/assault/combat_3.mp3",
+     "dur": 1.76
+    },
+    {
+     "file": "space_marines/assault/combat_4.mp3",
+     "dur": 1.72
+    }
+   ],
+   "jump": [
+    {
+     "file": "space_marines/assault/jump_1.mp3",
+     "dur": 3.74
+    },
+    {
+     "file": "space_marines/assault/jump_2.mp3",
+     "dur": 3.69
+    }
+   ],
+   "morale": [
+    {
+     "file": "space_marines/assault/morale_1.mp3",
+     "dur": 3.81
+    },
+    {
+     "file": "space_marines/assault/morale_2.mp3",
+     "dur": 2.83
+    },
+    {
+     "file": "space_marines/assault/morale_3.mp3",
+     "dur": 3.58
+    },
+    {
+     "file": "space_marines/assault/morale_4.mp3",
+     "dur": 4.74
+    },
+    {
+     "file": "space_marines/assault/morale_5.mp3",
+     "dur": 4.41
+    }
+   ],
+   "morale_restored": [
+    {
+     "file": "space_marines/assault/morale_restored_1.mp3",
+     "dur": 4.9
+    },
+    {
+     "file": "space_marines/assault/morale_restored_2.mp3",
+     "dur": 3.11
+    },
+    {
+     "file": "space_marines/assault/morale_restored_3.mp3",
+     "dur": 5.18
+    },
+    {
+     "file": "space_marines/assault/morale_restored_4.mp3",
+     "dur": 3.9
+    }
+   ],
+   "move": [
+    {
+     "file": "space_marines/assault/move_1.mp3",
+     "dur": 2.93
+    },
+    {
+     "file": "space_marines/assault/move_2.mp3",
+     "dur": 4.69
+    },
+    {
+     "file": "space_marines/assault/move_3.mp3",
+     "dur": 5.53
+    },
+    {
+     "file": "space_marines/assault/move_4.mp3",
+     "dur": 3.92
+    },
+    {
+     "file": "space_marines/assault/move_5.mp3",
+     "dur": 3.88
+    },
+    {
+     "file": "space_marines/assault/move_6.mp3",
+     "dur": 4.88
+    },
+    {
+     "file": "space_marines/assault/move_7.mp3",
+     "dur": 5.76
+    },
+    {
+     "file": "space_marines/assault/move_8.mp3",
+     "dur": 5.43
+    },
+    {
+     "file": "space_marines/assault/move_9.mp3",
+     "dur": 6.5
+    },
+    {
+     "file": "space_marines/assault/move_10.mp3",
+     "dur": 6.08
+    }
+   ],
+   "selection": [
+    {
+     "file": "space_marines/assault/selection_1.mp3",
+     "dur": 3.27
+    },
+    {
+     "file": "space_marines/assault/selection_2.mp3",
+     "dur": 2.9
+    },
+    {
+     "file": "space_marines/assault/selection_3.mp3",
+     "dur": 2.9
+    },
+    {
+     "file": "space_marines/assault/selection_4.mp3",
+     "dur": 3.39
+    },
+    {
+     "file": "space_marines/assault/selection_5.mp3",
+     "dur": 4.67
+    },
+    {
+     "file": "space_marines/assault/selection_6.mp3",
+     "dur": 4.06
+    },
+    {
+     "file": "space_marines/assault/selection_7.mp3",
+     "dur": 3.76
+    },
+    {
+     "file": "space_marines/assault/selection_8.mp3",
+     "dur": 6.5
+    },
+    {
+     "file": "space_marines/assault/selection_9.mp3",
+     "dur": 4.71
+    },
+    {
+     "file": "space_marines/assault/selection_10.mp3",
+     "dur": 7.41
+    },
+    {
+     "file": "space_marines/assault/selection_11.mp3",
+     "dur": 5.55
+    }
+   ],
+   "strategic_point_capture": [
+    {
+     "file": "space_marines/assault/strategic_point_capture_1.mp3",
+     "dur": 3.97
+    },
+    {
+     "file": "space_marines/assault/strategic_point_capture_2.mp3",
+     "dur": 4.09
+    },
+    {
+     "file": "space_marines/assault/strategic_point_capture_3.mp3",
+     "dur": 4.16
+    },
+    {
+     "file": "space_marines/assault/strategic_point_capture_4.mp3",
+     "dur": 4.09
+    },
+    {
+     "file": "space_marines/assault/strategic_point_capture_5.mp3",
+     "dur": 4.25
+    },
+    {
+     "file": "space_marines/assault/strategic_point_capture_6.mp3",
+     "dur": 2.67
+    },
+    {
+     "file": "space_marines/assault/strategic_point_capture_7.mp3",
+     "dur": 3.72
+    },
+    {
+     "file": "space_marines/assault/strategic_point_capture_8.mp3",
+     "dur": 3.88
+    },
+    {
+     "file": "space_marines/assault/strategic_point_capture_9.mp3",
+     "dur": 4.25
+    },
+    {
+     "file": "space_marines/assault/strategic_point_capture_10.mp3",
+     "dur": 6.06
+    },
+    {
+     "file": "space_marines/assault/strategic_point_capture_11.mp3",
+     "dur": 3.97
+    }
+   ],
+   "unit_complete": [
+    {
+     "file": "space_marines/assault/unit_complete_1.mp3",
+     "dur": 3.53
+    }
+   ],
+   "ability_melta_bombs": [
+    {
+     "file": "space_marines/assault/ability_melta_bombs_1.mp3",
+     "dur": 3.55
+    },
+    {
+     "file": "space_marines/assault/ability_melta_bombs_2.mp3",
+     "dur": 4.18
+    },
+    {
+     "file": "space_marines/assault/ability_melta_bombs_3.mp3",
+     "dur": 4.62
+    }
+   ]
+  },
+  "force_commander": {
+   "attack": [
+    {
+     "file": "space_marines/force_commander/attack_1.mp3",
+     "dur": 3.85
+    },
+    {
+     "file": "space_marines/force_commander/attack_2.mp3",
+     "dur": 3.23
+    },
+    {
+     "file": "space_marines/force_commander/attack_3.mp3",
+     "dur": 3.62
+    },
+    {
+     "file": "space_marines/force_commander/attack_4.mp3",
+     "dur": 4.53
+    }
+   ],
+   "charge": [
+    {
+     "file": "space_marines/force_commander/charge_1.mp3",
+     "dur": 3.85
+    },
+    {
+     "file": "space_marines/force_commander/charge_2.mp3",
+     "dur": 5.62
+    },
+    {
+     "file": "space_marines/force_commander/charge_3.mp3",
+     "dur": 3.62
+    },
+    {
+     "file": "space_marines/force_commander/charge_4.mp3",
+     "dur": 2.93
+    }
+   ],
+   "combat": [
+    {
+     "file": "space_marines/force_commander/combat_1.mp3",
+     "dur": 5.99
+    },
+    {
+     "file": "space_marines/force_commander/combat_2.mp3",
+     "dur": 4.44
+    },
+    {
+     "file": "space_marines/force_commander/combat_3.mp3",
+     "dur": 4.25
+    },
+    {
+     "file": "space_marines/force_commander/combat_4.mp3",
+     "dur": 4.3
+    },
+    {
+     "file": "space_marines/force_commander/combat_5.mp3",
+     "dur": 5.11
+    },
+    {
+     "file": "space_marines/force_commander/combat_6.mp3",
+     "dur": 4.27
+    },
+    {
+     "file": "space_marines/force_commander/combat_7.mp3",
+     "dur": 3.67
+    },
+    {
+     "file": "space_marines/force_commander/combat_8.mp3",
+     "dur": 3.48
+    },
+    {
+     "file": "space_marines/force_commander/combat_9.mp3",
+     "dur": 3.16
+    },
+    {
+     "file": "space_marines/force_commander/combat_10.mp3",
+     "dur": 2.6
+    },
+    {
+     "file": "space_marines/force_commander/combat_11.mp3",
+     "dur": 4.64
+    },
+    {
+     "file": "space_marines/force_commander/combat_12.mp3",
+     "dur": 4.62
+    },
+    {
+     "file": "space_marines/force_commander/combat_13.mp3",
+     "dur": 3.58
+    },
+    {
+     "file": "space_marines/force_commander/combat_14.mp3",
+     "dur": 1.23
+    },
+    {
+     "file": "space_marines/force_commander/combat_15.mp3",
+     "dur": 1.58
+    },
+    {
+     "file": "space_marines/force_commander/combat_16.mp3",
+     "dur": 1.25
+    },
+    {
+     "file": "space_marines/force_commander/combat_17.mp3",
+     "dur": 2.16
+    }
+   ],
+   "damage": [
+    {
+     "file": "space_marines/force_commander/damage_1.mp3",
+     "dur": 1.23
+    },
+    {
+     "file": "space_marines/force_commander/damage_2.mp3",
+     "dur": 2.11
+    },
+    {
+     "file": "space_marines/force_commander/damage_3.mp3",
+     "dur": 1.32
+    }
+   ],
+   "detach": [
+    {
+     "file": "space_marines/force_commander/detach_1.mp3",
+     "dur": 3.32
+    },
+    {
+     "file": "space_marines/force_commander/detach_2.mp3",
+     "dur": 3.3
+    },
+    {
+     "file": "space_marines/force_commander/detach_3.mp3",
+     "dur": 3.44
+    }
+   ],
+   "die": [
+    {
+     "file": "space_marines/force_commander/die_1.mp3",
+     "dur": 7.83
+    },
+    {
+     "file": "space_marines/force_commander/die_2.mp3",
+     "dur": 6.11
+    },
+    {
+     "file": "space_marines/force_commander/die_3.mp3",
+     "dur": 6.5
+    },
+    {
+     "file": "space_marines/force_commander/die_4.mp3",
+     "dur": 1.51
+    },
+    {
+     "file": "space_marines/force_commander/die_5.mp3",
+     "dur": 2.11
+    },
+    {
+     "file": "space_marines/force_commander/die_6.mp3",
+     "dur": 1.09
+    }
+   ],
+   "join": [
+    {
+     "file": "space_marines/force_commander/join_1.mp3",
+     "dur": 2.21
+    },
+    {
+     "file": "space_marines/force_commander/join_2.mp3",
+     "dur": 2.9
+    },
+    {
+     "file": "space_marines/force_commander/join_3.mp3",
+     "dur": 2.86
+    }
+   ],
+   "loadtransport": [
+    {
+     "file": "space_marines/force_commander/loadtransport_1.mp3",
+     "dur": 2.39
+    },
+    {
+     "file": "space_marines/force_commander/loadtransport_2.mp3",
+     "dur": 2.72
+    }
+   ],
+   "morale": [
+    {
+     "file": "space_marines/force_commander/morale_1.mp3",
+     "dur": 3.9
+    },
+    {
+     "file": "space_marines/force_commander/morale_2.mp3",
+     "dur": 4.11
+    },
+    {
+     "file": "space_marines/force_commander/morale_3.mp3",
+     "dur": 2.86
+    },
+    {
+     "file": "space_marines/force_commander/morale_4.mp3",
+     "dur": 3.99
+    }
+   ],
+   "morale_restored": [
+    {
+     "file": "space_marines/force_commander/morale_restored_1.mp3",
+     "dur": 1.93
+    },
+    {
+     "file": "space_marines/force_commander/morale_restored_2.mp3",
+     "dur": 2.67
+    },
+    {
+     "file": "space_marines/force_commander/morale_restored_3.mp3",
+     "dur": 3.13
+    }
+   ],
+   "move": [
+    {
+     "file": "space_marines/force_commander/move_1.mp3",
+     "dur": 2.9
+    },
+    {
+     "file": "space_marines/force_commander/move_2.mp3",
+     "dur": 3.99
+    },
+    {
+     "file": "space_marines/force_commander/move_3.mp3",
+     "dur": 2.76
+    },
+    {
+     "file": "space_marines/force_commander/move_4.mp3",
+     "dur": 1.86
+    },
+    {
+     "file": "space_marines/force_commander/move_5.mp3",
+     "dur": 2.93
+    },
+    {
+     "file": "space_marines/force_commander/move_6.mp3",
+     "dur": 2.95
+    },
+    {
+     "file": "space_marines/force_commander/move_7.mp3",
+     "dur": 3.2
+    },
+    {
+     "file": "space_marines/force_commander/move_8.mp3",
+     "dur": 1.72
+    },
+    {
+     "file": "space_marines/force_commander/move_9.mp3",
+     "dur": 3.3
+    },
+    {
+     "file": "space_marines/force_commander/move_10.mp3",
+     "dur": 2.23
+    },
+    {
+     "file": "space_marines/force_commander/move_11.mp3",
+     "dur": 3.74
+    },
+    {
+     "file": "space_marines/force_commander/move_12.mp3",
+     "dur": 1.83
+    }
+   ],
+   "selection": [
+    {
+     "file": "space_marines/force_commander/selection_1.mp3",
+     "dur": 5.5
+    },
+    {
+     "file": "space_marines/force_commander/selection_2.mp3",
+     "dur": 5.78
+    },
+    {
+     "file": "space_marines/force_commander/selection_3.mp3",
+     "dur": 6.87
+    },
+    {
+     "file": "space_marines/force_commander/selection_4.mp3",
+     "dur": 8.96
+    },
+    {
+     "file": "space_marines/force_commander/selection_5.mp3",
+     "dur": 5.06
+    },
+    {
+     "file": "space_marines/force_commander/selection_6.mp3",
+     "dur": 3.25
+    },
+    {
+     "file": "space_marines/force_commander/selection_7.mp3",
+     "dur": 4.06
+    },
+    {
+     "file": "space_marines/force_commander/selection_8.mp3",
+     "dur": 4.11
+    },
+    {
+     "file": "space_marines/force_commander/selection_9.mp3",
+     "dur": 2.95
+    },
+    {
+     "file": "space_marines/force_commander/selection_10.mp3",
+     "dur": 5.15
+    },
+    {
+     "file": "space_marines/force_commander/selection_11.mp3",
+     "dur": 6.62
+    }
+   ],
+   "under_fire": [
+    {
+     "file": "space_marines/force_commander/under_fire_1.mp3",
+     "dur": 3.11
+    },
+    {
+     "file": "space_marines/force_commander/under_fire_2.mp3",
+     "dur": 5.48
+    },
+    {
+     "file": "space_marines/force_commander/under_fire_3.mp3",
+     "dur": 4.02
+    },
+    {
+     "file": "space_marines/force_commander/under_fire_4.mp3",
+     "dur": 3.16
+    },
+    {
+     "file": "space_marines/force_commander/under_fire_5.mp3",
+     "dur": 3.62
+    }
+   ],
+   "unit_complete": [
+    {
+     "file": "space_marines/force_commander/unit_complete_1.mp3",
+     "dur": 4.3
+    }
+   ],
+   "unloadtransport": [
+    {
+     "file": "space_marines/force_commander/unloadtransport_1.mp3",
+     "dur": 2.76
+    },
+    {
+     "file": "space_marines/force_commander/unloadtransport_2.mp3",
+     "dur": 4.25
+    }
+   ],
+   "ability_battlecry": [
+    {
+     "file": "space_marines/force_commander/ability_battlecry_1.mp3",
+     "dur": 8.15
+    },
+    {
+     "file": "space_marines/force_commander/ability_battlecry_2.mp3",
+     "dur": 3.48
+    },
+    {
+     "file": "space_marines/force_commander/ability_battlecry_3.mp3",
+     "dur": 6.87
+    }
+   ],
+   "spotting_chaos_marine": [
+    {
+     "file": "space_marines/force_commander/spotting_chaos_marine_1.mp3",
+     "dur": 5.46
+    },
+    {
+     "file": "space_marines/force_commander/spotting_chaos_marine_2.mp3",
+     "dur": 4.3
+    },
+    {
+     "file": "space_marines/force_commander/spotting_chaos_marine_3.mp3",
+     "dur": 3.46
+    }
+   ],
+   "spotting_daemon": [
+    {
+     "file": "space_marines/force_commander/spotting_daemon_1.mp3",
+     "dur": 7.27
+    },
+    {
+     "file": "space_marines/force_commander/spotting_daemon_2.mp3",
+     "dur": 4.09
+    },
+    {
+     "file": "space_marines/force_commander/spotting_daemon_3.mp3",
+     "dur": 5.67
+    }
+   ],
+   "spotting_eldar": [
+    {
+     "file": "space_marines/force_commander/spotting_eldar_1.mp3",
+     "dur": 5.18
+    },
+    {
+     "file": "space_marines/force_commander/spotting_eldar_2.mp3",
+     "dur": 3.83
+    }
+   ],
+   "spotting_enemy": [
+    {
+     "file": "space_marines/force_commander/spotting_enemy_1.mp3",
+     "dur": 3.67
+    },
+    {
+     "file": "space_marines/force_commander/spotting_enemy_2.mp3",
+     "dur": 2.95
+    }
+   ],
+   "spotting_monstrosity": [
+    {
+     "file": "space_marines/force_commander/spotting_monstrosity_1.mp3",
+     "dur": 4.71
+    },
+    {
+     "file": "space_marines/force_commander/spotting_monstrosity_2.mp3",
+     "dur": 4.67
+    },
+    {
+     "file": "space_marines/force_commander/spotting_monstrosity_3.mp3",
+     "dur": 3.95
+    }
+   ],
+   "spotting_ork": [
+    {
+     "file": "space_marines/force_commander/spotting_ork_1.mp3",
+     "dur": 4.5
+    },
+    {
+     "file": "space_marines/force_commander/spotting_ork_2.mp3",
+     "dur": 6.52
+    }
+   ]
+  },
+  "scout": {
+   "attack": [
+    {
+     "file": "space_marines/scout/attack_1.mp3",
+     "dur": 2.3
+    },
+    {
+     "file": "space_marines/scout/attack_2.mp3",
+     "dur": 3.88
+    },
+    {
+     "file": "space_marines/scout/attack_3.mp3",
+     "dur": 3.39
+    },
+    {
+     "file": "space_marines/scout/attack_4.mp3",
+     "dur": 3.09
+    },
+    {
+     "file": "space_marines/scout/attack_5.mp3",
+     "dur": 1.3
+    },
+    {
+     "file": "space_marines/scout/attack_6.mp3",
+     "dur": 4.04
+    }
+   ],
+   "capture": [
+    {
+     "file": "space_marines/scout/capture_1.mp3",
+     "dur": 3.32
+    },
+    {
+     "file": "space_marines/scout/capture_2.mp3",
+     "dur": 3.74
+    }
+   ],
+   "charge": [
+    {
+     "file": "space_marines/scout/charge_1.mp3",
+     "dur": 4.04
+    },
+    {
+     "file": "space_marines/scout/charge_2.mp3",
+     "dur": 3.69
+    },
+    {
+     "file": "space_marines/scout/charge_3.mp3",
+     "dur": 5.34
+    }
+   ],
+   "combat": [
+    {
+     "file": "space_marines/scout/combat_1.mp3",
+     "dur": 1.81
+    },
+    {
+     "file": "space_marines/scout/combat_2.mp3",
+     "dur": 1.56
+    },
+    {
+     "file": "space_marines/scout/combat_3.mp3",
+     "dur": 1.28
+    },
+    {
+     "file": "space_marines/scout/combat_4.mp3",
+     "dur": 1.6
+    }
+   ],
+   "damage": [
+    {
+     "file": "space_marines/scout/damage_1.mp3",
+     "dur": 0.67
+    },
+    {
+     "file": "space_marines/scout/damage_2.mp3",
+     "dur": 0.91
+    },
+    {
+     "file": "space_marines/scout/damage_3.mp3",
+     "dur": 0.84
+    }
+   ],
+   "die": [
+    {
+     "file": "space_marines/scout/die_1.mp3",
+     "dur": 1.83
+    },
+    {
+     "file": "space_marines/scout/die_2.mp3",
+     "dur": 1.53
+    },
+    {
+     "file": "space_marines/scout/die_3.mp3",
+     "dur": 3.78
+    },
+    {
+     "file": "space_marines/scout/die_4.mp3",
+     "dur": 2.04
+    }
+   ],
+   "infiltration": [
+    {
+     "file": "space_marines/scout/infiltration_1.mp3",
+     "dur": 4.11
+    },
+    {
+     "file": "space_marines/scout/infiltration_2.mp3",
+     "dur": 4.57
+    },
+    {
+     "file": "space_marines/scout/infiltration_3.mp3",
+     "dur": 3.2
+    }
+   ],
+   "loadtransport": [
+    {
+     "file": "space_marines/scout/loadtransport_1.mp3",
+     "dur": 2.79
+    },
+    {
+     "file": "space_marines/scout/loadtransport_2.mp3",
+     "dur": 1.63
+    }
+   ],
+   "morale": [
+    {
+     "file": "space_marines/scout/morale_1.mp3",
+     "dur": 2.6
+    },
+    {
+     "file": "space_marines/scout/morale_2.mp3",
+     "dur": 1.49
+    },
+    {
+     "file": "space_marines/scout/morale_3.mp3",
+     "dur": 1.74
+    },
+    {
+     "file": "space_marines/scout/morale_4.mp3",
+     "dur": 3.04
+    },
+    {
+     "file": "space_marines/scout/morale_5.mp3",
+     "dur": 2.88
+    }
+   ],
+   "morale_restored": [
+    {
+     "file": "space_marines/scout/morale_restored_1.mp3",
+     "dur": 3.97
+    },
+    {
+     "file": "space_marines/scout/morale_restored_2.mp3",
+     "dur": 2.69
+    },
+    {
+     "file": "space_marines/scout/morale_restored_3.mp3",
+     "dur": 3.9
+    },
+    {
+     "file": "space_marines/scout/morale_restored_4.mp3",
+     "dur": 3.37
+    }
+   ],
+   "move": [
+    {
+     "file": "space_marines/scout/move_1.mp3",
+     "dur": 1.7
+    },
+    {
+     "file": "space_marines/scout/move_2.mp3",
+     "dur": 2.46
+    },
+    {
+     "file": "space_marines/scout/move_3.mp3",
+     "dur": 3.41
+    },
+    {
+     "file": "space_marines/scout/move_4.mp3",
+     "dur": 1.58
+    },
+    {
+     "file": "space_marines/scout/move_5.mp3",
+     "dur": 2.16
+    },
+    {
+     "file": "space_marines/scout/move_6.mp3",
+     "dur": 2.62
+    },
+    {
+     "file": "space_marines/scout/move_7.mp3",
+     "dur": 5.11
+    },
+    {
+     "file": "space_marines/scout/move_8.mp3",
+     "dur": 6.08
+    },
+    {
+     "file": "space_marines/scout/move_9.mp3",
+     "dur": 2.09
+    }
+   ],
+   "selection": [
+    {
+     "file": "space_marines/scout/selection_1.mp3",
+     "dur": 1.97
+    },
+    {
+     "file": "space_marines/scout/selection_2.mp3",
+     "dur": 1.76
+    },
+    {
+     "file": "space_marines/scout/selection_3.mp3",
+     "dur": 2.25
+    },
+    {
+     "file": "space_marines/scout/selection_4.mp3",
+     "dur": 3.0
+    },
+    {
+     "file": "space_marines/scout/selection_5.mp3",
+     "dur": 1.65
+    },
+    {
+     "file": "space_marines/scout/selection_6.mp3",
+     "dur": 2.67
+    }
+   ],
+   "strategic_point_capture": [
+    {
+     "file": "space_marines/scout/strategic_point_capture_1.mp3",
+     "dur": 2.44
+    },
+    {
+     "file": "space_marines/scout/strategic_point_capture_2.mp3",
+     "dur": 2.35
+    },
+    {
+     "file": "space_marines/scout/strategic_point_capture_3.mp3",
+     "dur": 3.02
+    }
+   ],
+   "unit_complete": [
+    {
+     "file": "space_marines/scout/unit_complete_1.mp3",
+     "dur": 3.18
+    }
+   ],
+   "unloadtransport": [
+    {
+     "file": "space_marines/scout/unloadtransport_1.mp3",
+     "dur": 3.11
+    },
+    {
+     "file": "space_marines/scout/unloadtransport_2.mp3",
+     "dur": 2.95
+    }
+   ]
+  },
+  "sergeant": {
+   "charge": [
+    {
+     "file": "space_marines/sergeant/charge_1.mp3",
+     "dur": 2.76
+    },
+    {
+     "file": "space_marines/sergeant/charge_2.mp3",
+     "dur": 4.71
+    },
+    {
+     "file": "space_marines/sergeant/charge_3.mp3",
+     "dur": 3.39
+    }
+   ],
+   "combat": [
+    {
+     "file": "space_marines/sergeant/combat_1.mp3",
+     "dur": 3.55
+    },
+    {
+     "file": "space_marines/sergeant/combat_2.mp3",
+     "dur": 4.16
+    },
+    {
+     "file": "space_marines/sergeant/combat_3.mp3",
+     "dur": 4.88
+    },
+    {
+     "file": "space_marines/sergeant/combat_4.mp3",
+     "dur": 0.51
+    },
+    {
+     "file": "space_marines/sergeant/combat_5.mp3",
+     "dur": 1.44
+    },
+    {
+     "file": "space_marines/sergeant/combat_6.mp3",
+     "dur": 1.81
+    }
+   ],
+   "damage": [
+    {
+     "file": "space_marines/sergeant/damage_1.mp3",
+     "dur": 0.65
+    },
+    {
+     "file": "space_marines/sergeant/damage_2.mp3",
+     "dur": 0.7
+    }
+   ],
+   "unit_complete": [
+    {
+     "file": "space_marines/sergeant/unit_complete_1.mp3",
+     "dur": 3.23
+    },
+    {
+     "file": "space_marines/sergeant/unit_complete_2.mp3",
+     "dur": 2.51
+    },
+    {
+     "file": "space_marines/sergeant/unit_complete_3.mp3",
+     "dur": 2.53
+    },
+    {
+     "file": "space_marines/sergeant/unit_complete_4.mp3",
+     "dur": 3.55
+    }
+   ],
+   "ability_rally": [
+    {
+     "file": "space_marines/sergeant/ability_rally_1.mp3",
+     "dur": 3.39
+    },
+    {
+     "file": "space_marines/sergeant/ability_rally_2.mp3",
+     "dur": 2.88
+    },
+    {
+     "file": "space_marines/sergeant/ability_rally_3.mp3",
+     "dur": 3.72
+    },
+    {
+     "file": "space_marines/sergeant/ability_rally_4.mp3",
+     "dur": 4.53
+    }
+   ]
+  },
+  "shared": {
+   "attack": [
+    {
+     "file": "space_marines/shared/attack_1.mp3",
+     "dur": 2.14
+    },
+    {
+     "file": "space_marines/shared/attack_2.mp3",
+     "dur": 3.37
+    },
+    {
+     "file": "space_marines/shared/attack_3.mp3",
+     "dur": 3.04
+    },
+    {
+     "file": "space_marines/shared/attack_4.mp3",
+     "dur": 3.02
+    },
+    {
+     "file": "space_marines/shared/attack_5.mp3",
+     "dur": 3.46
+    },
+    {
+     "file": "space_marines/shared/attack_6.mp3",
+     "dur": 4.95
+    },
+    {
+     "file": "space_marines/shared/attack_7.mp3",
+     "dur": 4.9
+    },
+    {
+     "file": "space_marines/shared/attack_8.mp3",
+     "dur": 4.71
+    }
+   ],
+   "capture": [
+    {
+     "file": "space_marines/shared/capture_1.mp3",
+     "dur": 2.67
+    },
+    {
+     "file": "space_marines/shared/capture_2.mp3",
+     "dur": 2.48
+    },
+    {
+     "file": "space_marines/shared/capture_3.mp3",
+     "dur": 3.3
+    },
+    {
+     "file": "space_marines/shared/capture_4.mp3",
+     "dur": 2.48
+    },
+    {
+     "file": "space_marines/shared/capture_5.mp3",
+     "dur": 3.88
+    }
+   ],
+   "charge": [
+    {
+     "file": "space_marines/shared/charge_1.mp3",
+     "dur": 4.25
+    },
+    {
+     "file": "space_marines/shared/charge_2.mp3",
+     "dur": 3.88
+    },
+    {
+     "file": "space_marines/shared/charge_3.mp3",
+     "dur": 4.9
+    }
+   ],
+   "combat": [
+    {
+     "file": "space_marines/shared/combat_1.mp3",
+     "dur": 3.41
+    },
+    {
+     "file": "space_marines/shared/combat_2.mp3",
+     "dur": 3.25
+    },
+    {
+     "file": "space_marines/shared/combat_3.mp3",
+     "dur": 3.97
+    },
+    {
+     "file": "space_marines/shared/combat_4.mp3",
+     "dur": 4.06
+    },
+    {
+     "file": "space_marines/shared/combat_5.mp3",
+     "dur": 4.34
+    },
+    {
+     "file": "space_marines/shared/combat_6.mp3",
+     "dur": 3.58
+    },
+    {
+     "file": "space_marines/shared/combat_7.mp3",
+     "dur": 3.25
+    },
+    {
+     "file": "space_marines/shared/combat_8.mp3",
+     "dur": 2.62
+    },
+    {
+     "file": "space_marines/shared/combat_9.mp3",
+     "dur": 2.53
+    },
+    {
+     "file": "space_marines/shared/combat_10.mp3",
+     "dur": 1.67
+    },
+    {
+     "file": "space_marines/shared/combat_11.mp3",
+     "dur": 1.97
+    },
+    {
+     "file": "space_marines/shared/combat_12.mp3",
+     "dur": 1.76
+    },
+    {
+     "file": "space_marines/shared/combat_13.mp3",
+     "dur": 1.72
+    }
+   ],
+   "damage": [
+    {
+     "file": "space_marines/shared/damage_1.mp3",
+     "dur": 1.93
+    },
+    {
+     "file": "space_marines/shared/damage_2.mp3",
+     "dur": 1.39
+    },
+    {
+     "file": "space_marines/shared/damage_3.mp3",
+     "dur": 1.39
+    },
+    {
+     "file": "space_marines/shared/damage_4.mp3",
+     "dur": 1.53
+    },
+    {
+     "file": "space_marines/shared/damage_5.mp3",
+     "dur": 1.04
+    }
+   ],
+   "destroyed_notifications": [
+    {
+     "file": "space_marines/shared/destroyed_notifications_1.mp3",
+     "dur": 2.48
+    },
+    {
+     "file": "space_marines/shared/destroyed_notifications_2.mp3",
+     "dur": 3.04
+    },
+    {
+     "file": "space_marines/shared/destroyed_notifications_3.mp3",
+     "dur": 3.11
+    },
+    {
+     "file": "space_marines/shared/destroyed_notifications_4.mp3",
+     "dur": 2.79
+    },
+    {
+     "file": "space_marines/shared/destroyed_notifications_5.mp3",
+     "dur": 2.88
+    },
+    {
+     "file": "space_marines/shared/destroyed_notifications_6.mp3",
+     "dur": 3.23
+    },
+    {
+     "file": "space_marines/shared/destroyed_notifications_7.mp3",
+     "dur": 3.44
+    }
+   ],
+   "die": [
+    {
+     "file": "space_marines/shared/die_1.mp3",
+     "dur": 3.09
+    },
+    {
+     "file": "space_marines/shared/die_2.mp3",
+     "dur": 2.23
+    },
+    {
+     "file": "space_marines/shared/die_3.mp3",
+     "dur": 3.37
+    },
+    {
+     "file": "space_marines/shared/die_4.mp3",
+     "dur": 2.53
+    },
+    {
+     "file": "space_marines/shared/die_5.mp3",
+     "dur": 1.58
+    },
+    {
+     "file": "space_marines/shared/die_6.mp3",
+     "dur": 2.65
+    }
+   ],
+   "loadtransport": [
+    {
+     "file": "space_marines/shared/loadtransport_1.mp3",
+     "dur": 1.81
+    },
+    {
+     "file": "space_marines/shared/loadtransport_2.mp3",
+     "dur": 2.23
+    },
+    {
+     "file": "space_marines/shared/loadtransport_3.mp3",
+     "dur": 2.58
+    }
+   ],
+   "morale": [
+    {
+     "file": "space_marines/shared/morale_1.mp3",
+     "dur": 2.6
+    },
+    {
+     "file": "space_marines/shared/morale_2.mp3",
+     "dur": 1.83
+    },
+    {
+     "file": "space_marines/shared/morale_3.mp3",
+     "dur": 2.41
+    },
+    {
+     "file": "space_marines/shared/morale_4.mp3",
+     "dur": 3.39
+    },
+    {
+     "file": "space_marines/shared/morale_5.mp3",
+     "dur": 3.13
+    }
+   ],
+   "morale_restored": [
+    {
+     "file": "space_marines/shared/morale_restored_1.mp3",
+     "dur": 3.37
+    },
+    {
+     "file": "space_marines/shared/morale_restored_2.mp3",
+     "dur": 1.86
+    },
+    {
+     "file": "space_marines/shared/morale_restored_3.mp3",
+     "dur": 3.85
+    },
+    {
+     "file": "space_marines/shared/morale_restored_4.mp3",
+     "dur": 2.62
+    }
+   ],
+   "move": [
+    {
+     "file": "space_marines/shared/move_1.mp3",
+     "dur": 1.97
+    },
+    {
+     "file": "space_marines/shared/move_2.mp3",
+     "dur": 3.41
+    },
+    {
+     "file": "space_marines/shared/move_3.mp3",
+     "dur": 3.62
+    },
+    {
+     "file": "space_marines/shared/move_4.mp3",
+     "dur": 2.35
+    },
+    {
+     "file": "space_marines/shared/move_5.mp3",
+     "dur": 2.18
+    },
+    {
+     "file": "space_marines/shared/move_6.mp3",
+     "dur": 3.11
+    },
+    {
+     "file": "space_marines/shared/move_7.mp3",
+     "dur": 3.85
+    },
+    {
+     "file": "space_marines/shared/move_8.mp3",
+     "dur": 4.53
+    },
+    {
+     "file": "space_marines/shared/move_9.mp3",
+     "dur": 5.06
+    },
+    {
+     "file": "space_marines/shared/move_10.mp3",
+     "dur": 4.3
+    }
+   ],
+   "selection": [
+    {
+     "file": "space_marines/shared/selection_1.mp3",
+     "dur": 2.07
+    },
+    {
+     "file": "space_marines/shared/selection_2.mp3",
+     "dur": 2.07
+    },
+    {
+     "file": "space_marines/shared/selection_3.mp3",
+     "dur": 1.81
+    },
+    {
+     "file": "space_marines/shared/selection_4.mp3",
+     "dur": 2.39
+    },
+    {
+     "file": "space_marines/shared/selection_5.mp3",
+     "dur": 3.3
+    },
+    {
+     "file": "space_marines/shared/selection_6.mp3",
+     "dur": 3.72
+    },
+    {
+     "file": "space_marines/shared/selection_7.mp3",
+     "dur": 2.72
+    },
+    {
+     "file": "space_marines/shared/selection_8.mp3",
+     "dur": 4.32
+    },
+    {
+     "file": "space_marines/shared/selection_9.mp3",
+     "dur": 2.46
+    },
+    {
+     "file": "space_marines/shared/selection_10.mp3",
+     "dur": 4.62
+    },
+    {
+     "file": "space_marines/shared/selection_11.mp3",
+     "dur": 3.13
+    }
+   ],
+   "strategic_point_capture": [
+    {
+     "file": "space_marines/shared/strategic_point_capture_1.mp3",
+     "dur": 2.79
+    },
+    {
+     "file": "space_marines/shared/strategic_point_capture_2.mp3",
+     "dur": 3.07
+    },
+    {
+     "file": "space_marines/shared/strategic_point_capture_3.mp3",
+     "dur": 3.13
+    },
+    {
+     "file": "space_marines/shared/strategic_point_capture_4.mp3",
+     "dur": 2.97
+    },
+    {
+     "file": "space_marines/shared/strategic_point_capture_5.mp3",
+     "dur": 3.25
+    },
+    {
+     "file": "space_marines/shared/strategic_point_capture_6.mp3",
+     "dur": 1.93
+    },
+    {
+     "file": "space_marines/shared/strategic_point_capture_7.mp3",
+     "dur": 2.6
+    },
+    {
+     "file": "space_marines/shared/strategic_point_capture_8.mp3",
+     "dur": 2.79
+    },
+    {
+     "file": "space_marines/shared/strategic_point_capture_9.mp3",
+     "dur": 3.18
+    },
+    {
+     "file": "space_marines/shared/strategic_point_capture_10.mp3",
+     "dur": 4.67
+    },
+    {
+     "file": "space_marines/shared/strategic_point_capture_11.mp3",
+     "dur": 2.76
+    }
+   ],
+   "under_fire": [
+    {
+     "file": "space_marines/shared/under_fire_1.mp3",
+     "dur": 2.41
+    },
+    {
+     "file": "space_marines/shared/under_fire_2.mp3",
+     "dur": 2.41
+    },
+    {
+     "file": "space_marines/shared/under_fire_3.mp3",
+     "dur": 2.3
+    },
+    {
+     "file": "space_marines/shared/under_fire_4.mp3",
+     "dur": 3.18
+    },
+    {
+     "file": "space_marines/shared/under_fire_5.mp3",
+     "dur": 2.95
+    }
+   ],
+   "unloadtransport": [
+    {
+     "file": "space_marines/shared/unloadtransport_1.mp3",
+     "dur": 2.58
+    },
+    {
+     "file": "space_marines/shared/unloadtransport_2.mp3",
+     "dur": 2.88
+    },
+    {
+     "file": "space_marines/shared/unloadtransport_3.mp3",
+     "dur": 1.88
+    }
+   ],
+   "ability_deepstrike": [
+    {
+     "file": "space_marines/shared/ability_deepstrike_1.mp3",
+     "dur": 2.35
+    },
+    {
+     "file": "space_marines/shared/ability_deepstrike_2.mp3",
+     "dur": 3.95
+    },
+    {
+     "file": "space_marines/shared/ability_deepstrike_3.mp3",
+     "dur": 4.32
+    }
+   ],
+   "ability_frag_grenades": [
+    {
+     "file": "space_marines/shared/ability_frag_grenades_1.mp3",
+     "dur": 2.55
+    },
+    {
+     "file": "space_marines/shared/ability_frag_grenades_2.mp3",
+     "dur": 3.23
+    }
+   ],
+   "spotting_chaos_marine": [
+    {
+     "file": "space_marines/shared/spotting_chaos_marine_1.mp3",
+     "dur": 2.6
+    },
+    {
+     "file": "space_marines/shared/spotting_chaos_marine_2.mp3",
+     "dur": 2.79
+    },
+    {
+     "file": "space_marines/shared/spotting_chaos_marine_3.mp3",
+     "dur": 2.86
+    },
+    {
+     "file": "space_marines/shared/spotting_chaos_marine_4.mp3",
+     "dur": 6.32
+    }
+   ],
+   "spotting_daemon": [
+    {
+     "file": "space_marines/shared/spotting_daemon_1.mp3",
+     "dur": 2.16
+    },
+    {
+     "file": "space_marines/shared/spotting_daemon_2.mp3",
+     "dur": 3.02
+    },
+    {
+     "file": "space_marines/shared/spotting_daemon_3.mp3",
+     "dur": 5.55
+    },
+    {
+     "file": "space_marines/shared/spotting_daemon_4.mp3",
+     "dur": 3.32
+    }
+   ],
+   "spotting_eldar": [
+    {
+     "file": "space_marines/shared/spotting_eldar_1.mp3",
+     "dur": 2.35
+    },
+    {
+     "file": "space_marines/shared/spotting_eldar_2.mp3",
+     "dur": 3.27
+    },
+    {
+     "file": "space_marines/shared/spotting_eldar_3.mp3",
+     "dur": 3.32
+    },
+    {
+     "file": "space_marines/shared/spotting_eldar_4.mp3",
+     "dur": 5.27
+    },
+    {
+     "file": "space_marines/shared/spotting_eldar_5.mp3",
+     "dur": 3.46
+    }
+   ],
+   "spotting_enemy": [
+    {
+     "file": "space_marines/shared/spotting_enemy_1.mp3",
+     "dur": 2.11
+    },
+    {
+     "file": "space_marines/shared/spotting_enemy_2.mp3",
+     "dur": 2.11
+    },
+    {
+     "file": "space_marines/shared/spotting_enemy_3.mp3",
+     "dur": 3.16
+    },
+    {
+     "file": "space_marines/shared/spotting_enemy_4.mp3",
+     "dur": 1.88
+    },
+    {
+     "file": "space_marines/shared/spotting_enemy_5.mp3",
+     "dur": 4.83
+    }
+   ],
+   "spotting_monstrosity": [
+    {
+     "file": "space_marines/shared/spotting_monstrosity_1.mp3",
+     "dur": 2.79
+    },
+    {
+     "file": "space_marines/shared/spotting_monstrosity_2.mp3",
+     "dur": 3.07
+    },
+    {
+     "file": "space_marines/shared/spotting_monstrosity_3.mp3",
+     "dur": 3.3
+    }
+   ],
+   "spotting_ork": [
+    {
+     "file": "space_marines/shared/spotting_ork_1.mp3",
+     "dur": 2.14
+    },
+    {
+     "file": "space_marines/shared/spotting_ork_2.mp3",
+     "dur": 3.23
+    },
+    {
+     "file": "space_marines/shared/spotting_ork_3.mp3",
+     "dur": 5.13
+    },
+    {
+     "file": "space_marines/shared/spotting_ork_4.mp3",
+     "dur": 2.21
+    }
+   ],
+   "spotting_tank": [
+    {
+     "file": "space_marines/shared/spotting_tank_1.mp3",
+     "dur": 2.88
+    },
+    {
+     "file": "space_marines/shared/spotting_tank_2.mp3",
+     "dur": 2.72
+    },
+    {
+     "file": "space_marines/shared/spotting_tank_3.mp3",
+     "dur": 2.0
+    },
+    {
+     "file": "space_marines/shared/spotting_tank_4.mp3",
+     "dur": 3.67
+    }
+   ]
+  },
+  "tactical": {
+   "ability_frag_grenades": [
+    {
+     "file": "space_marines/tactical/ability/frag_grenades/406190.mp3"
+    },
+    {
+     "file": "space_marines/tactical/ability/frag_grenades/406191.mp3"
+    }
+   ],
+   "attack": [
+    {
+     "file": "space_marines/tactical/attack/405831.mp3"
+    },
+    {
+     "file": "space_marines/tactical/attack/405832.mp3"
+    },
+    {
+     "file": "space_marines/tactical/attack/405833.mp3"
+    },
+    {
+     "file": "space_marines/tactical/attack/405834.mp3"
+    },
+    {
+     "file": "space_marines/tactical/attack/405835.mp3"
+    },
+    {
+     "file": "space_marines/tactical/attack/405836.mp3"
+    },
+    {
+     "file": "space_marines/tactical/attack/405837.mp3"
+    },
+    {
+     "file": "space_marines/tactical/attack/405838.mp3"
+    }
+   ],
+   "capture": [
+    {
+     "file": "space_marines/tactical/capture/406040.mp3"
+    },
+    {
+     "file": "space_marines/tactical/capture/406041.mp3"
+    },
+    {
+     "file": "space_marines/tactical/capture/406042.mp3"
+    },
+    {
+     "file": "space_marines/tactical/capture/406043.mp3"
+    },
+    {
+     "file": "space_marines/tactical/capture/406044.mp3"
+    }
+   ],
+   "charge": [
+    {
+     "file": "space_marines/tactical/charge/406270.mp3"
+    },
+    {
+     "file": "space_marines/tactical/charge/406271.mp3"
+    },
+    {
+     "file": "space_marines/tactical/charge/406272.mp3"
+    }
+   ],
+   "combat": [
+    {
+     "file": "space_marines/tactical/combat/406250.mp3"
+    },
+    {
+     "file": "space_marines/tactical/combat/406251.mp3"
+    },
+    {
+     "file": "space_marines/tactical/combat/406252.mp3"
+    },
+    {
+     "file": "space_marines/tactical/combat/406253.mp3"
+    },
+    {
+     "file": "space_marines/tactical/combat/406254.mp3"
+    }
+   ],
+   "damage": [
+    {
+     "file": "space_marines/tactical/damage/damage_1.mp3"
+    },
+    {
+     "file": "space_marines/tactical/damage/damage_2.mp3"
+    },
+    {
+     "file": "space_marines/tactical/damage/damage_3.mp3"
+    },
+    {
+     "file": "space_marines/tactical/damage/damage_4.mp3"
+    },
+    {
+     "file": "space_marines/tactical/damage/damage_5.mp3"
+    },
+    {
+     "file": "space_marines/tactical/damage/damage_6.mp3"
+    },
+    {
+     "file": "space_marines/tactical/damage/damage_7.mp3"
+    }
+   ],
+   "destroyed_notifications": [
+    {
+     "file": "space_marines/tactical/destroyed_notifications/406220.mp3"
+    },
+    {
+     "file": "space_marines/tactical/destroyed_notifications/406221.mp3"
+    },
+    {
+     "file": "space_marines/tactical/destroyed_notifications/406222.mp3"
+    },
+    {
+     "file": "space_marines/tactical/destroyed_notifications/406223.mp3"
+    },
+    {
+     "file": "space_marines/tactical/destroyed_notifications/406224.mp3"
+    },
+    {
+     "file": "space_marines/tactical/destroyed_notifications/406225.mp3"
+    },
+    {
+     "file": "space_marines/tactical/destroyed_notifications/406226.mp3"
+    }
+   ],
+   "die": [
+    {
+     "file": "space_marines/tactical/die/die_1.mp3"
+    },
+    {
+     "file": "space_marines/tactical/die/die_2.mp3"
+    },
+    {
+     "file": "space_marines/tactical/die/die_3.mp3"
+    },
+    {
+     "file": "space_marines/tactical/die/die_4.mp3"
+    },
+    {
+     "file": "space_marines/tactical/die/die_5.mp3"
+    },
+    {
+     "file": "space_marines/tactical/die/die_6.mp3"
+    }
+   ],
+   "loadtransport": [
+    {
+     "file": "space_marines/tactical/loadtransport/405860.mp3"
+    },
+    {
+     "file": "space_marines/tactical/loadtransport/405861.mp3"
+    },
+    {
+     "file": "space_marines/tactical/loadtransport/405862.mp3"
+    }
+   ],
+   "melee": [
+    {
+     "file": "space_marines/tactical/melee/hit_1.mp3"
+    },
+    {
+     "file": "space_marines/tactical/melee/hit_2.mp3"
+    },
+    {
+     "file": "space_marines/tactical/melee/hit_3.mp3"
+    },
+    {
+     "file": "space_marines/tactical/melee/hit_4.mp3"
+    },
+    {
+     "file": "space_marines/tactical/melee/hit_5.mp3"
+    },
+    {
+     "file": "space_marines/tactical/melee/hit_6.mp3"
+    }
+   ],
+   "morale": [
+    {
+     "file": "space_marines/tactical/morale/406230.mp3"
+    },
+    {
+     "file": "space_marines/tactical/morale/406231.mp3"
+    },
+    {
+     "file": "space_marines/tactical/morale/406232.mp3"
+    },
+    {
+     "file": "space_marines/tactical/morale/406233.mp3"
+    },
+    {
+     "file": "space_marines/tactical/morale/406234.mp3"
+    }
+   ],
+   "morale_restored": [
+    {
+     "file": "space_marines/tactical/morale_restored/406240.mp3"
+    },
+    {
+     "file": "space_marines/tactical/morale_restored/406241.mp3"
+    },
+    {
+     "file": "space_marines/tactical/morale_restored/406242.mp3"
+    },
+    {
+     "file": "space_marines/tactical/morale_restored/406243.mp3"
+    }
+   ],
+   "move": [
+    {
+     "file": "space_marines/tactical/move/405800.mp3"
+    },
+    {
+     "file": "space_marines/tactical/move/405801.mp3"
+    },
+    {
+     "file": "space_marines/tactical/move/405802.mp3"
+    },
+    {
+     "file": "space_marines/tactical/move/405803.mp3"
+    },
+    {
+     "file": "space_marines/tactical/move/405804.mp3"
+    },
+    {
+     "file": "space_marines/tactical/move/405805.mp3"
+    },
+    {
+     "file": "space_marines/tactical/move/405806.mp3"
+    },
+    {
+     "file": "space_marines/tactical/move/405807.mp3"
+    },
+    {
+     "file": "space_marines/tactical/move/405808.mp3"
+    },
+    {
+     "file": "space_marines/tactical/move/405809.mp3"
+    }
+   ],
+   "selection": [
+    {
+     "file": "space_marines/tactical/selection/405760.mp3"
+    },
+    {
+     "file": "space_marines/tactical/selection/405761.mp3"
+    },
+    {
+     "file": "space_marines/tactical/selection/405762.mp3"
+    },
+    {
+     "file": "space_marines/tactical/selection/405763.mp3"
+    },
+    {
+     "file": "space_marines/tactical/selection/405764.mp3"
+    },
+    {
+     "file": "space_marines/tactical/selection/405765.mp3"
+    },
+    {
+     "file": "space_marines/tactical/selection/405766.mp3"
+    },
+    {
+     "file": "space_marines/tactical/selection/405767.mp3"
+    },
+    {
+     "file": "space_marines/tactical/selection/405768.mp3"
+    },
+    {
+     "file": "space_marines/tactical/selection/405769.mp3"
+    },
+    {
+     "file": "space_marines/tactical/selection/405770.mp3"
+    }
+   ],
+   "spotting_chaos_marine": [
+    {
+     "file": "space_marines/tactical/spotting/chaos_marine/406100.mp3"
+    },
+    {
+     "file": "space_marines/tactical/spotting/chaos_marine/406101.mp3"
+    },
+    {
+     "file": "space_marines/tactical/spotting/chaos_marine/406102.mp3"
+    },
+    {
+     "file": "space_marines/tactical/spotting/chaos_marine/406103.mp3"
+    }
+   ],
+   "spotting_daemon": [
+    {
+     "file": "space_marines/tactical/spotting/daemon/406170.mp3"
+    },
+    {
+     "file": "space_marines/tactical/spotting/daemon/406171.mp3"
+    },
+    {
+     "file": "space_marines/tactical/spotting/daemon/406172.mp3"
+    },
+    {
+     "file": "space_marines/tactical/spotting/daemon/406173.mp3"
+    }
+   ],
+   "spotting_eldar": [
+    {
+     "file": "space_marines/tactical/spotting/eldar/406120.mp3"
+    },
+    {
+     "file": "space_marines/tactical/spotting/eldar/406121.mp3"
+    },
+    {
+     "file": "space_marines/tactical/spotting/eldar/406122.mp3"
+    },
+    {
+     "file": "space_marines/tactical/spotting/eldar/406123.mp3"
+    },
+    {
+     "file": "space_marines/tactical/spotting/eldar/406124.mp3"
+    }
+   ],
+   "spotting_enemy": [
+    {
+     "file": "space_marines/tactical/spotting/enemy/406090.mp3"
+    },
+    {
+     "file": "space_marines/tactical/spotting/enemy/406091.mp3"
+    },
+    {
+     "file": "space_marines/tactical/spotting/enemy/406092.mp3"
+    },
+    {
+     "file": "space_marines/tactical/spotting/enemy/406093.mp3"
+    },
+    {
+     "file": "space_marines/tactical/spotting/enemy/406094.mp3"
+    }
+   ],
+   "spotting_monstrosity": [
+    {
+     "file": "space_marines/tactical/spotting/monstrosity/406180.mp3"
+    },
+    {
+     "file": "space_marines/tactical/spotting/monstrosity/406181.mp3"
+    },
+    {
+     "file": "space_marines/tactical/spotting/monstrosity/406182.mp3"
+    }
+   ],
+   "spotting_ork": [
+    {
+     "file": "space_marines/tactical/spotting/ork/406110.mp3"
+    },
+    {
+     "file": "space_marines/tactical/spotting/ork/406111.mp3"
+    },
+    {
+     "file": "space_marines/tactical/spotting/ork/406112.mp3"
+    },
+    {
+     "file": "space_marines/tactical/spotting/ork/406113.mp3"
+    }
+   ],
+   "spotting_tank": [
+    {
+     "file": "space_marines/tactical/spotting/tank/406160.mp3"
+    },
+    {
+     "file": "space_marines/tactical/spotting/tank/406161.mp3"
+    },
+    {
+     "file": "space_marines/tactical/spotting/tank/406162.mp3"
+    },
+    {
+     "file": "space_marines/tactical/spotting/tank/406163.mp3"
+    }
+   ],
+   "strategic_point_capture": [
+    {
+     "file": "space_marines/tactical/strategic_point_capture/406050.mp3"
+    },
+    {
+     "file": "space_marines/tactical/strategic_point_capture/406051.mp3"
+    },
+    {
+     "file": "space_marines/tactical/strategic_point_capture/406052.mp3"
+    },
+    {
+     "file": "space_marines/tactical/strategic_point_capture/406053.mp3"
+    },
+    {
+     "file": "space_marines/tactical/strategic_point_capture/406054.mp3"
+    },
+    {
+     "file": "space_marines/tactical/strategic_point_capture/406055.mp3"
+    },
+    {
+     "file": "space_marines/tactical/strategic_point_capture/406056.mp3"
+    },
+    {
+     "file": "space_marines/tactical/strategic_point_capture/406057.mp3"
+    },
+    {
+     "file": "space_marines/tactical/strategic_point_capture/406058.mp3"
+    },
+    {
+     "file": "space_marines/tactical/strategic_point_capture/406059.mp3"
+    },
+    {
+     "file": "space_marines/tactical/strategic_point_capture/406060.mp3"
+    }
+   ],
+   "under_fire": [
+    {
+     "file": "space_marines/tactical/under_fire/406140.mp3"
+    },
+    {
+     "file": "space_marines/tactical/under_fire/406141.mp3"
+    },
+    {
+     "file": "space_marines/tactical/under_fire/406142.mp3"
+    },
+    {
+     "file": "space_marines/tactical/under_fire/406143.mp3"
+    },
+    {
+     "file": "space_marines/tactical/under_fire/406144.mp3"
+    }
+   ],
+   "unit_complete": [
+    {
+     "file": "space_marines/tactical/unit_complete/405720.mp3"
+    }
+   ],
+   "unloadtransport": [
+    {
+     "file": "space_marines/tactical/unloadtransport/405880.mp3"
+    },
+    {
+     "file": "space_marines/tactical/unloadtransport/405881.mp3"
+    },
+    {
+     "file": "space_marines/tactical/unloadtransport/405882.mp3"
+    }
+   ]
+  },
+  "terminator": {
+   "attack": [
+    {
+     "file": "space_marines/terminator/attack_1.mp3",
+     "dur": 3.3
+    },
+    {
+     "file": "space_marines/terminator/attack_2.mp3",
+     "dur": 3.44
+    },
+    {
+     "file": "space_marines/terminator/attack_3.mp3",
+     "dur": 3.81
+    },
+    {
+     "file": "space_marines/terminator/attack_4.mp3",
+     "dur": 7.89
+    },
+    {
+     "file": "space_marines/terminator/attack_5.mp3",
+     "dur": 3.2
+    }
+   ],
+   "capture": [
+    {
+     "file": "space_marines/terminator/capture_1.mp3",
+     "dur": 2.97
+    },
+    {
+     "file": "space_marines/terminator/capture_2.mp3",
+     "dur": 2.74
+    },
+    {
+     "file": "space_marines/terminator/capture_3.mp3",
+     "dur": 3.58
+    },
+    {
+     "file": "space_marines/terminator/capture_4.mp3",
+     "dur": 2.74
+    },
+    {
+     "file": "space_marines/terminator/capture_5.mp3",
+     "dur": 4.16
+    }
+   ],
+   "charge": [
+    {
+     "file": "space_marines/terminator/charge_1.mp3",
+     "dur": 4.55
+    },
+    {
+     "file": "space_marines/terminator/charge_2.mp3",
+     "dur": 4.13
+    },
+    {
+     "file": "space_marines/terminator/charge_3.mp3",
+     "dur": 5.29
+    }
+   ],
+   "combat": [
+    {
+     "file": "space_marines/terminator/combat_1.mp3",
+     "dur": 3.67
+    },
+    {
+     "file": "space_marines/terminator/combat_2.mp3",
+     "dur": 3.58
+    },
+    {
+     "file": "space_marines/terminator/combat_3.mp3",
+     "dur": 4.27
+    },
+    {
+     "file": "space_marines/terminator/combat_4.mp3",
+     "dur": 4.34
+    },
+    {
+     "file": "space_marines/terminator/combat_5.mp3",
+     "dur": 4.64
+    },
+    {
+     "file": "space_marines/terminator/combat_6.mp3",
+     "dur": 3.85
+    },
+    {
+     "file": "space_marines/terminator/combat_7.mp3",
+     "dur": 3.41
+    },
+    {
+     "file": "space_marines/terminator/combat_8.mp3",
+     "dur": 2.0
+    },
+    {
+     "file": "space_marines/terminator/combat_9.mp3",
+     "dur": 2.09
+    },
+    {
+     "file": "space_marines/terminator/combat_10.mp3",
+     "dur": 1.93
+    },
+    {
+     "file": "space_marines/terminator/combat_11.mp3",
+     "dur": 2.86
+    }
+   ],
+   "damage": [
+    {
+     "file": "space_marines/terminator/damage_1.mp3",
+     "dur": 3.37
+    },
+    {
+     "file": "space_marines/terminator/damage_2.mp3",
+     "dur": 1.23
+    },
+    {
+     "file": "space_marines/terminator/damage_3.mp3",
+     "dur": 1.51
+    },
+    {
+     "file": "space_marines/terminator/damage_4.mp3",
+     "dur": 2.04
+    }
+   ],
+   "die": [
+    {
+     "file": "space_marines/terminator/die_1.mp3",
+     "dur": 2.88
+    },
+    {
+     "file": "space_marines/terminator/die_2.mp3",
+     "dur": 1.79
+    },
+    {
+     "file": "space_marines/terminator/die_3.mp3",
+     "dur": 3.67
+    },
+    {
+     "file": "space_marines/terminator/die_4.mp3",
+     "dur": 3.51
+    }
+   ],
+   "loadtransport": [
+    {
+     "file": "space_marines/terminator/loadtransport_1.mp3",
+     "dur": 2.65
+    },
+    {
+     "file": "space_marines/terminator/loadtransport_2.mp3",
+     "dur": 3.2
+    }
+   ],
+   "morale": [
+    {
+     "file": "space_marines/terminator/morale_1.mp3",
+     "dur": 2.81
+    },
+    {
+     "file": "space_marines/terminator/morale_2.mp3",
+     "dur": 2.07
+    },
+    {
+     "file": "space_marines/terminator/morale_3.mp3",
+     "dur": 2.62
+    },
+    {
+     "file": "space_marines/terminator/morale_4.mp3",
+     "dur": 3.67
+    },
+    {
+     "file": "space_marines/terminator/morale_5.mp3",
+     "dur": 3.41
+    }
+   ],
+   "morale_restored": [
+    {
+     "file": "space_marines/terminator/morale_restored_1.mp3",
+     "dur": 3.69
+    },
+    {
+     "file": "space_marines/terminator/morale_restored_2.mp3",
+     "dur": 2.02
+    },
+    {
+     "file": "space_marines/terminator/morale_restored_3.mp3",
+     "dur": 4.23
+    },
+    {
+     "file": "space_marines/terminator/morale_restored_4.mp3",
+     "dur": 2.93
+    }
+   ],
+   "move": [
+    {
+     "file": "space_marines/terminator/move_1.mp3",
+     "dur": 3.02
+    },
+    {
+     "file": "space_marines/terminator/move_2.mp3",
+     "dur": 4.46
+    },
+    {
+     "file": "space_marines/terminator/move_3.mp3",
+     "dur": 4.71
+    },
+    {
+     "file": "space_marines/terminator/move_4.mp3",
+     "dur": 2.25
+    },
+    {
+     "file": "space_marines/terminator/move_5.mp3",
+     "dur": 7.06
+    },
+    {
+     "file": "space_marines/terminator/move_6.mp3",
+     "dur": 5.39
+    }
+   ],
+   "selection": [
+    {
+     "file": "space_marines/terminator/selection_1.mp3",
+     "dur": 2.11
+    },
+    {
+     "file": "space_marines/terminator/selection_2.mp3",
+     "dur": 1.63
+    },
+    {
+     "file": "space_marines/terminator/selection_3.mp3",
+     "dur": 3.51
+    },
+    {
+     "file": "space_marines/terminator/selection_4.mp3",
+     "dur": 4.78
+    },
+    {
+     "file": "space_marines/terminator/selection_5.mp3",
+     "dur": 3.0
+    }
+   ],
+   "strategic_point_capture": [
+    {
+     "file": "space_marines/terminator/strategic_point_capture_1.mp3",
+     "dur": 2.97
+    },
+    {
+     "file": "space_marines/terminator/strategic_point_capture_2.mp3",
+     "dur": 3.27
+    },
+    {
+     "file": "space_marines/terminator/strategic_point_capture_3.mp3",
+     "dur": 3.39
+    },
+    {
+     "file": "space_marines/terminator/strategic_point_capture_4.mp3",
+     "dur": 3.25
+    },
+    {
+     "file": "space_marines/terminator/strategic_point_capture_5.mp3",
+     "dur": 3.58
+    },
+    {
+     "file": "space_marines/terminator/strategic_point_capture_6.mp3",
+     "dur": 2.11
+    },
+    {
+     "file": "space_marines/terminator/strategic_point_capture_7.mp3",
+     "dur": 2.93
+    },
+    {
+     "file": "space_marines/terminator/strategic_point_capture_8.mp3",
+     "dur": 3.09
+    },
+    {
+     "file": "space_marines/terminator/strategic_point_capture_9.mp3",
+     "dur": 3.44
+    },
+    {
+     "file": "space_marines/terminator/strategic_point_capture_10.mp3",
+     "dur": 5.06
+    },
+    {
+     "file": "space_marines/terminator/strategic_point_capture_11.mp3",
+     "dur": 2.97
+    }
+   ],
+   "unit_complete": [
+    {
+     "file": "space_marines/terminator/unit_complete_1.mp3",
+     "dur": 2.32
+    }
+   ],
+   "unloadtransport": [
+    {
+     "file": "space_marines/terminator/unloadtransport_1.mp3",
+     "dur": 2.46
+    },
+    {
+     "file": "space_marines/terminator/unloadtransport_2.mp3",
+     "dur": 2.76
+    }
+   ]
+  }
+ }
+}

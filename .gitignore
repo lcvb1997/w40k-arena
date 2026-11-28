@@ -1,0 +1,8 @@
+node_modules
+dist
+*.torrent
+referencias/
+__pycache__/
+*.pyc
+reload-debug.html
+src/reload_debug.js
