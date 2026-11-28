@@ -182,14 +182,16 @@ let voiceUntil = 0;
 export function voiceBusy() { return !!ctx && ctx.currentTime < voiceUntil; }
 
 // ---------- Música de fim de partida (public/audio/victory) ----------
-const THEMES = { loyal: 'Dawn of War - Space Marines Theme.mp3', chaos: 'Dawn of War - Chaos Theme.mp3' };
+const THEMES = { loyal: 'Dawn of War - Space Marines Theme.mp3', chaos: 'Dawn of War - Chaos Theme.mp3', menu: 'Dawn of War Main Theme.mp3' };
 let music = null, musicFade = 0;
 // Toca o tema de uma facção ('loyal' | 'chaos') com fade-in. Vitória = tema do seu time; derrota = tema do time que venceu.
-export function playMusic(team, { gain = 0.7, fadeIn = 1.2 } = {}) {
+export function playMusic(team, { gain = 0.7, fadeIn = 1.2, loop = false } = {}) {
   stopMusic(0);
   const a = new Audio(encodeURI(`${BASE}audio/victory/${THEMES[team]}`));
-  a.volume = 0; a.loop = false;
-  a.play().catch(() => {});
+  a.volume = 0; a.loop = loop;
+  // autoplay bloqueado até o 1º gesto do usuário: tenta de novo no primeiro clique/tecla
+  const retry = () => { if (music === a) a.play().catch(() => {}); };
+  a.play().catch(() => { for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, retry, { once: true }); });
   const t0 = performance.now();
   clearInterval(musicFade);
   musicFade = setInterval(() => {

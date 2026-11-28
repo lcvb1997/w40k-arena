@@ -149,7 +149,7 @@ $('nameInput').addEventListener('keydown', (e) => { e.stopPropagation(); if (e.c
 $('nameBtn').addEventListener('click', () => { if (state === 'menu') openName(); });
 function enterMenu() {
   if (mp) { net.send({ t: 'leave_match' }); mp = false; remotes.clear(); }
-  state = 'menu'; stopMusic();
+  state = 'menu'; playMusic('menu', { gain: 0.5, loop: true });
   $('nameBtn').textContent = username;
   player.reset();
   battle.dispose();
@@ -160,7 +160,7 @@ function enterMenu() {
   lobbyShow(net.connected || (!!urlRoom && !roomOffered)); roomOffered = true; lobbyRender();
 }
 function startPlay() {
-  initAudio();
+  initAudio(); stopMusic();
   lobbyShow(false);
   state = 'play';
   select.show(false);
