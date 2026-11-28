@@ -411,11 +411,12 @@ function frame() {
 
   // câmera ANTES do marine: o ponto do crosshair e o tiro precisam da pose atual da câmera (antes ela ficava 1 quadro atrasada)
   if (state !== 'menu' && state !== 'name') { cam.update(dt, player.pos); camera.updateMatrixWorld(true); }
-  if (marine) {
+  let moveRel = 0;   // fora do bloco: também é enviado aos outros jogadores (multiplayer)
+  if (marine) {
   marine.root.position.copy(player.pos);
   marine.root.rotation.y = player.facing;
   if (state === 'play') projectiles.aimPoint(camera, _aim); // ponto que o crosshair está mirando
-  const moveRel = player.speed > 0.1 ? Math.atan2(Math.sin(Math.atan2(player.vel.x, player.vel.z) - player.facing), Math.cos(Math.atan2(player.vel.x, player.vel.z) - player.facing)) : 0;
+  moveRel = player.speed > 0.1 ? Math.atan2(Math.sin(Math.atan2(player.vel.x, player.vel.z) - player.facing), Math.cos(Math.atan2(player.vel.x, player.vel.z) - player.facing)) : 0;
   marine.update(dt, {
     speed: state === 'play' ? player.speed : 0,
     moveRel,
