@@ -6,4 +6,3 @@ __pycache__/
 *.pyc
 reload-debug.html
 src/reload_debug.js
-public/images
