@@ -51,7 +51,7 @@ const battle = new Battle(scene, world, projectiles, player, {
     const h = document.getElementById('hit'); h.classList.add('on'); requestAnimationFrame(() => requestAnimationFrame(() => h.classList.remove('on')));
   },
   onPlayerDown: (by) => { reloadT = 0; stopReload(); say('die', ['die'], 0, true); document.getElementById('deadBy').textContent = by ? `Killed by ${by}` : ''; document.getElementById('dead').classList.add('show'); },
-  onPlayerRespawn: () => { ammo = MAG; reloadT = 0; document.getElementById('dead').classList.remove('show'); },
+  onPlayerRespawn: () => { ammo = MAG; reloadT = 0; cam.yaw = battle.spawnYaw; cam.pitch = 0.22; document.getElementById('dead').classList.remove('show'); },
   onEnd: (winner, time) => endMatch(winner, time),
   onRemoteHit: (u, n) => { net.send({ t: 'hit', v: u.id, d: n, h: projectiles.lastHead ? 1 : 0 }); u.marine.hit(); },   // multiplayer: o host aplica o dano
 });
@@ -126,7 +126,7 @@ function describe(key, ch) {
 }
 // ---- tela de nome de usuário (vem antes da seleção de personagem) ----
 function openName() {
-  state = 'name';
+  state = 'name'; playMusic('menu', { gain: 0.5, loop: true });
   select.show(false);
   show('menu', false); show('pause', false); show('result', false); show('nameScreen', true);
   $('score').classList.remove('show'); $('hp').classList.remove('show'); $('dead').classList.remove('show');
@@ -176,7 +176,7 @@ function beginMatch() {
   ammo = MAG; reloadT = 0;
   battle.start(teamOf(), username);
   tags.clear(); $('feed').textContent = '';
-  cam.yaw = teamOf() === 'chaos' ? Math.PI : 0; cam.pitch = 0.22;   // olha para a praça (o Imperium nasce ao sul, o Chaos ao norte)
+  cam.yaw = battle.spawnYaw; cam.pitch = 0.22;   // olha para a praça (o Imperium nasce ao sul, o Chaos ao norte)
   battle.mpId = mp ? net.id : null;
   show('result', false); $('dead').classList.remove('show');
   $('score').classList.add('show'); $('hp').classList.add('show');

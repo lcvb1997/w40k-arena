@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Warhammer 40,000 — Movement Prototype</title>
+<title>Warhammer 40,000: Battlegrounds</title>
+<link rel="icon" href="images/imagem_fundo_branco.png">
 <style>
   :root { --gold:#c9a227; --blood:#8c1c13; --ink:#0a0708; }
   * { box-sizing:border-box; }
@@ -21,6 +22,10 @@
   h1 { margin:0 0 .3em; font-size:clamp(22px,4vw,44px); letter-spacing:.35em; text-transform:uppercase;
     color:var(--gold); text-shadow:0 0 12px #000, 0 2px 0 var(--blood); font-weight:normal; text-align:center; }
   .sub { letter-spacing:.25em; text-transform:uppercase; font-size:12px; opacity:.75; margin-bottom:22px; text-align:center; }
+.logo { display:block; margin:0 auto; pointer-events:none; user-select:none; }
+  #nameScreen .logo { width:min(520px,80vw); margin-bottom:24px; }
+  #menu .logo { width:min(220px,30vw); margin-top:2vh; }
+  #selTop { margin-top:1vh !important; }
   #menu { justify-content:flex-start; padding:0; pointer-events:none;
     background:linear-gradient(rgba(0,0,0,.6), transparent 30%, transparent 72%, rgba(0,0,0,.7)); }
   #menu button, #menu .keys { pointer-events:auto; }
@@ -126,13 +131,13 @@
 
   /* nome de usuário */
   #nameScreen { justify-content:center; padding:0; background:radial-gradient(ellipse at center, #1b1410 0%, #050304 75%); z-index:9; }
-  #nameScreen .box { text-align:center; width:min(420px,88vw); }
-  #nameScreen input { width:100%; padding:14px 16px; margin:6px 0 16px; text-align:center; font:inherit; font-size:22px; letter-spacing:.12em;
+  #nameScreen .box { text-align:center; width:min(520px,88vw); }
+  #nameScreen input { width:min(420px,100%); box-sizing:border-box; padding:14px 16px; margin:6px 0 16px; text-align:center; font:inherit; font-size:22px; letter-spacing:.12em;
     color:#f1e3b0; background:rgba(0,0,0,.55); border:1px solid #6b5420; outline:none; }
   #nameScreen input:focus { border-color:var(--gold); box-shadow:0 0 14px rgba(201,162,39,.3); }
   #nameScreen .err { min-height:1.4em; font-size:12px; color:#e06060; letter-spacing:.12em; margin:-8px 0 10px; }
   #nameScreen .hint { font-size:11px; opacity:.55; letter-spacing:.14em; margin-top:16px; }
-  #menu .corner.bl { right:auto; left:2vw; }
+  #menu .corner.bl { right:auto; left:2vw; top:auto; bottom:5vh; }
   #menu .corner.tl { right:auto; left:2vw; }
   #lobby { display:none; position:absolute; left:2vw; top:calc(3vh + 52px); width:min(330px,42vw); padding:14px 16px; background:rgba(14,10,8,.88);
     border:1px solid #5a4710; text-shadow:none; pointer-events:auto; }
@@ -179,6 +184,7 @@
 <div class="vignette"></div><div class="scan"></div>
 
 <div id="menu" class="overlay">
+  <img class="logo" src="images/imagem_fundo_branco.png" alt="Warhammer 40,000: Battlegrounds">
   <div id="selTop">
     <div class="pre">Choose your Space Marine</div>
     <div id="facTitle" class="fac">Space Marines · Imperium</div>
@@ -212,6 +218,7 @@
 </div>
 
 <div id="nameScreen" class="overlay show"><div class="box">
+  <img class="logo" src="images/imagem_fundo_branco.png" alt="Warhammer 40,000: Battlegrounds">
   <h1>Username</h1>
   <div class="sub">Other players will see you by this name</div>
   <input id="nameInput" maxlength="16" spellcheck="false" autocomplete="off" placeholder="your name">

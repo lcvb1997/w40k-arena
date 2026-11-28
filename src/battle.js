@@ -16,6 +16,11 @@ const ZONES = {             // onde cada time nasce / reaparece (a zona do Imper
   loyal: { x0: -12, x1: 9, z0: 13, z1: 24 },
   chaos: { x0: -12, x1: 12, z0: -25, z1: -14 },
 };
+const SPAWNS = {};            // grade de pontos de spawn por time, a cada 3 m dentro da zona (margem de 1 m)
+for (const [t, z] of Object.entries(ZONES)) {
+  SPAWNS[t] = [];
+  for (let x = z.x0 + 1; x <= z.x1 - 1; x += 3) for (let zz = z.z0 + 1; zz <= z.z1 - 1; zz += 3) SPAWNS[t].push({ x, z: zz });
+}
 export const TEAM_NAME = { loyal: 'Imperium', chaos: 'Chaos' };
 const ASSIST_WINDOW = 10;   // s: dano ao abatido dentro dessa janela conta como assistência
 // nomes de usuário dos outros jogadores (bots)
@@ -212,19 +217,25 @@ export class Battle {
     };
   }
 
-  // ponto livre dentro da zona do time (afastado dos outros)
-  place(unit, team, near = null) {
-    const z = ZONES[team];
-    let x = 0, zz = 0;
-    for (let i = 0; i < 80; i++) {
-      x = near ? near.x + (Math.random() - 0.5) * 6 : z.x0 + Math.random() * (z.x1 - z.x0);
-      zz = near ? near.z + (Math.random() - 0.5) * 6 : z.z0 + Math.random() * (z.z1 - z.z0);
-      if (!isFree(this.world, x, zz, 0.8)) continue;
-      if (this.units.some((u) => u !== unit && u.alive && (u.pos.x - x) ** 2 + (u.pos.z - zz) ** 2 < 2.2)) continue;
-      break;
+  // Pontos de spawn fixos de cada time (grade na zona). Escolhe o ponto livre mais longe dos inimigos vivos
+  // (e sem ninguém por perto), com sorteio entre os melhores para não nascer sempre no mesmo lugar.
+  place(unit, team) {
+    const pts = SPAWNS[team], enemies = this.units.filter((u) => u !== unit && u.alive && u.team !== team);
+    const cands = [];
+    for (const sp of pts) {
+      if (!isFree(this.world, sp.x, sp.z, 0.8)) continue;
+      if (this.units.some((u) => u !== unit && u.alive && (u.pos.x - sp.x) ** 2 + (u.pos.z - sp.z) ** 2 < 2.5)) continue;   // ocupado
+      let dmin = 80;
+      for (const e of enemies) dmin = Math.min(dmin, Math.hypot(e.pos.x - sp.x, e.pos.z - sp.z));
+      cands.push({ sp, score: dmin + Math.random() * 4 });
     }
-    unit.pos.set(x, 0, zz);
+    if (!cands.length) { const z = ZONES[team]; unit.pos.set((z.x0 + z.x1) / 2, 0, (z.z0 + z.z1) / 2); return; }   // zona lotada: centro dela
+    cands.sort((a, b) => b.score - a.score);
+    const top = cands.slice(0, Math.min(3, cands.length)), c = top[Math.floor(Math.random() * top.length)].sp;
+    unit.pos.set(c.x, 0, c.z);
   }
+  // direção do olhar ao nascer: o Imperium nasce ao sul olhando o norte, o Chaos o contrário
+  get spawnYaw() { return this.playerTeam === 'chaos' ? Math.PI : 0; }
 
   start(playerTeam, playerName = 'Player') {
     this.dispose();
@@ -249,8 +260,7 @@ export class Battle {
   }
 
   placePlayer() {
-    const z = ZONES[this.playerTeam], cx = (z.x0 + z.x1) / 2, cz = (z.z0 + z.z1) / 2;
-    this.place(this.playerUnit, this.playerTeam, { x: cx, z: cz });
+    this.place(this.playerUnit, this.playerTeam);
     this.player.vel.set(0, 0, 0); this.player.grounded = true;
   }
 
