@@ -96,7 +96,7 @@ window.addEventListener('resize', resize);
 resize();
 
 // ---------- Estado ----------
-let state = 'name'; // name | menu | play | pause | over
+let state = 'name'; // name | menu | play | over
 let username = '';
 try { username = localStorage.getItem('w40k_name') || ''; } catch {}
 let chapterKey = 'ultramarines';
@@ -128,7 +128,7 @@ function describe(key, ch) {
 function openName() {
   state = 'name'; playMusic('menu', { gain: 0.5, loop: true });
   select.show(false);
-  show('menu', false); show('pause', false); show('result', false); show('nameScreen', true);
+  show('menu', false); show('result', false); show('nameScreen', true);
   $('score').classList.remove('show'); $('hp').classList.remove('show'); $('dead').classList.remove('show');
   $('hud').classList.remove('show'); $('cross').classList.remove('show'); $('ammo').classList.remove('show');
   $('nameErr').textContent = ''; $('nameInput').value = username;
@@ -156,7 +156,7 @@ function enterMenu() {
   if (marine) { scene.remove(marine.root); scene.remove(marine.shadow); marine = null; }
   select.show(true);
   show('result', false); $('dead').classList.remove('show'); $('score').classList.remove('show'); $('hp').classList.remove('show');
-  show('menu', true); show('pause', false); $('hud').classList.remove('show'); $('cross').classList.remove('show'); $('ammo').classList.remove('show');
+  show('menu', true); $('hud').classList.remove('show'); $('cross').classList.remove('show'); $('ammo').classList.remove('show');
   lobbyShow(net.connected || (!!urlRoom && !roomOffered)); roomOffered = true; lobbyRender();
 }
 function startPlay() {
@@ -166,7 +166,7 @@ function startPlay() {
   select.show(false);
   setChapter(chapterKey);
   camera.fov = cam.baseFov; camera.updateProjectionMatrix();
-  show('menu', false); show('pause', false); $('hud').classList.add('show'); $('cross').classList.add('show'); $('ammo').classList.add('show');
+  show('menu', false); $('hud').classList.add('show'); $('cross').classList.add('show'); $('ammo').classList.add('show');
   beginMatch();
   canvas.requestPointerLock();
 }
@@ -209,13 +209,9 @@ window.addEventListener('keydown', (e) => {
   else if (e.code === 'Enter' && !net.connected) startPlay();
 });
 $('start').addEventListener('click', startPlay);
-$('resume').addEventListener('click', () => { state = 'play'; show('pause', false); canvas.requestPointerLock(); });
-$('change').addEventListener('click', enterMenu);
 
-document.addEventListener('pointerlockchange', () => {
-  if (document.pointerLockElement !== canvas && state === 'play') {
-    state = 'pause'; show('pause', true); if (wheel.open) wheelSet(false);
-  }
+document.addEventListener('pointerlockchange', () => {   // ESC solta o mouse: sem menu de pausa, só fecha a roda de comandos; clicar no jogo recaptura o mouse
+  if (document.pointerLockElement !== canvas && state === 'play' && wheel.open) wheelSet(false);
 });
 canvas.addEventListener('click', () => {
   if (state === 'play' && document.pointerLockElement !== canvas) canvas.requestPointerLock();
@@ -322,6 +318,16 @@ function readInput() {
 const net = new Net();
 const remotes = new RemotePlayers(battle, net, () => tags.clear());
 let mp = false, sendT = 0;
+// DIAGNÓSTICO TEMPORÁRIO (multiplayer): remover depois
+const dbg = { rx: 0, tx: 0, err: '' };
+const dbgEl = document.createElement('div');
+dbgEl.style.cssText = 'position:fixed;left:6px;bottom:6px;z-index:99;font:11px monospace;color:#0f0;background:#000a;padding:4px 6px;pointer-events:none;white-space:pre';
+document.body.appendChild(dbgEl);
+setInterval(() => {
+  if (!net.connected) { dbgEl.textContent = ''; return; }
+  const near = [...remotes.map.values()].map((u) => `${u.name}:${u.got ? Math.hypot(u.pos.x - player.pos.x, u.pos.z - player.pos.z).toFixed(0) + 'm' : 'sem-estado'}`).join(' ');
+  dbgEl.textContent = `mp=${mp} state=${state} id=${net.id} lobby=${net.lobby.players.map((p) => p.name + (p.inMatch ? '*' : '')).join(',')}\ntx=${dbg.tx} rx=${dbg.rx} remotos=[${near}] bots=${battle.bots.length}${dbg.err ? '\nERRO: ' + dbg.err : ''}`;
+}, 500);
 battle.nameOf = (id) => (net.player(id) ? net.player(id).name : '');
 if (import.meta.env.DEV) window.__w40k = { net, remotes, battle, player, camera };   // só em dev: inspeção/teste
 const urlRoom = (new URLSearchParams(location.search).get('room') || '').toUpperCase().slice(0, 5);   // link de convite: ?room=CODIGO
@@ -360,7 +366,7 @@ async function lobbyEnter(how) {
 }
 net.on('lobby', lobbyRender)
   .on('start', () => { if (state === 'menu') { mp = true; startPlay(); } })
-  .on('st', (m) => { if (mp) remotes.state(m); })
+  .on('st', (m) => { dbg.rx++; if (mp) { try { remotes.state(m); } catch (e) { dbg.err = String(e && e.message || e); console.error(e); } } })
   .on('gone', (m) => remotes.remove(m.id))
   .on('hp', (m) => battle.mpHp(m.hp))
   .on('kill', (m) => battle.mpKill(m))
@@ -369,7 +375,7 @@ net.on('lobby', lobbyRender)
   .on('end', (m) => { if (mp) battle.mpEnd(m); })
   .on('close', () => {
     remotes.clear(); mp = false;
-    if (state === 'play' || state === 'pause' || state === 'over') { if (document.pointerLockElement) document.exitPointerLock(); enterMenu(); }
+    if (state === 'play' || state === 'over') { if (document.pointerLockElement) document.exitPointerLock(); enterMenu(); }
     lobbyRender(); lobbyShow(true); $('lbErr').textContent = 'Disconnected (the room was closed)';
   });
 $('mpBtn').addEventListener('click', () => { if (state === 'menu') { lobbyShow(true); lobbyRender(); } });
@@ -423,10 +429,10 @@ function frame() {
     reload: reloadT > 0 ? 1 - reloadT / RELOAD_TIME : -1,   // progresso da animação de recarga (0..1)
   });
   }
-  if (mp && marine && net.connected && (state === 'play' || state === 'pause')) {   // posição/animação para os outros jogadores (20 Hz)
+  if (mp && marine && net.connected && state === 'play') {   // posição/animação para os outros jogadores (20 Hz)
     sendT -= dt;
     if (sendT <= 0) {
-      sendT = 1 / SEND_HZ;
+      sendT = 1 / SEND_HZ; dbg.tx++;
       const r = (v) => Math.round(v * 100) / 100, p = player.pos;
       net.send({ t: 'st', x: r(p.x), y: r(p.y), z: r(p.z), f: r(player.facing), s: r(player.speed), m: r(moveRel), g: player.grounded ? 1 : 0, gy: r(player.groundY),
         ads: cam.zoomWant > 0 ? 1 : 0, fi: state === 'play' && firing && reloadT <= 0 && ammo > 0 && !battle.playerDead ? 1 : 0,
@@ -446,7 +452,7 @@ function frame() {
   $('cross').classList.toggle('reload', reloadT > 0);
   $('cross').classList.toggle('ads', cam.zoomWant > 0 && state === 'play');
   if (state !== 'play') cam.zoomWant = 0;
-  $('cross').style.display = state === 'pause' || state === 'over' ? 'none' : '';
+  $('cross').style.display = state === 'over' ? 'none' : '';
 
   if (state === 'menu') {
     select.update(dt, t); // o seletor posiciona a própria câmera

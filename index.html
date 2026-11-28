@@ -61,7 +61,6 @@
   button:hover { background:#e0bb3a; }
   button.ghost { background:transparent; color:var(--gold); border:1px solid var(--gold); box-shadow:none; margin-left:10px; }
   .keys { margin-top:16px; font-size:12px; opacity:.7; letter-spacing:.12em; text-align:center; }
-  #pause { justify-content:center; padding:0; background:rgba(0,0,0,.65); }
 
   /* munição */
   #score { position:fixed; top:12px; left:50%; transform:translateX(-50%); display:none; text-align:center; z-index:4; pointer-events:none; text-shadow:0 1px 0 #000; }
@@ -214,7 +213,7 @@
     <button id="lbClose" class="ghost">Leave</button>
   </div>
   <div class="keys">Click a hero to select · double-click or ENTER to play · ← → switch<br>
-    WASD move · MOUSE camera · SHIFT run · CLICK shoot · RIGHT BUTTON zoom · R reload · HOLD Q command wheel · SPACE jump · ESC pause</div>
+    WASD move · MOUSE camera · SHIFT run · CLICK shoot · RIGHT BUTTON zoom · R reload · HOLD Q command wheel · SPACE jump</div>
 </div>
 
 <div id="nameScreen" class="overlay show"><div class="box">
@@ -226,12 +225,6 @@
   <button id="nameOk">Continue</button>
   <div class="hint">3–16 characters · letters, numbers, _ - .</div>
 </div></div>
-
-<div id="pause" class="overlay">
-  <h1>Paused</h1>
-  <div class="sub">The war waits</div>
-  <div><button id="resume">Resume</button><button id="change" class="ghost">Change marine</button></div>
-</div>
 
 <div id="cross"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i><i class="d"></i></div>
 <div id="hm"><b></b><b></b><b></b><b></b></div>
