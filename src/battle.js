@@ -6,7 +6,7 @@ import { playShotAt } from './audio.js';
 // Batalha de teste de escala: 15 Space Marines (Imperium) x 15 Marines do Chaos controlados por IA, mais o jogador no time que escolheu.
 // Cada abate vale 1 ponto para o time; quem chegar a GOAL primeiro vence. Bots caídos reaparecem na zona do próprio time.
 export const GOAL = 50;
-export const BOTS_PER_SIDE = 0; // TESTE: sem bots (era 15)
+export const BOTS_PER_SIDE = 15;
 const HP = 100;
 const RESPAWN = 4;          // s para reaparecer (bots e jogador)
 const R = 0.45;             // raio de colisão dos bots
@@ -207,12 +207,13 @@ export class Battle {
   constructor(scene, world, projectiles, player, cb) {
     this.scene = scene; this.world = world; this.projectiles = projectiles; this.player = player; this.cb = cb;
     this.units = []; this.bots = [];
-    this.nameOf = null;   // id -> nome na sala (multiplayer), para o aviso de quem te abateu mesmo sem o marine remoto na cena
+    this.stats = new Map();   // unidade -> {k, d, a} (abates, mortes, assistências) para o placar (Tab)
+    this.nameOf = null;  // id -> nome na sala (multiplayer), para o aviso de quem te abateu mesmo sem o marine remoto na cena
     this.mpId = null;   // id deste jogador na sala (multiplayer): vida/abates/respawn vêm do host, não daqui
     this.score = { loyal: 0, chaos: 0 }; this.time = 0; this.over = false; this.winner = null;
     this.camRX = 1; this.camRZ = 0; this.camPos = new THREE.Vector3();
     this.playerUnit = {
-      isPlayer: true, name: 'Player', team: 'loyal', pos: player.pos, alive: true, hp: HP, deadT: 0, lastHit: -99,
+      isPlayer: true, name: 'Player', team: 'loyal', pos: player.pos, alive: true, hp: HP, deadT: 0, lastHit: -99, hits: new Map(),
       damage: (n, byTeam, owner) => this.hitPlayer(n, byTeam, owner),
     };
   }
@@ -245,6 +246,7 @@ export class Battle {
     for (let i = names.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [names[i], names[j]] = [names[j], names[i]]; }
     let ni = 0;
     this.score.loyal = this.score.chaos = 0; this.time = 0; this.over = false; this.winner = null;
+    this.stats.clear(); this.playerUnit.hits.clear();
     this.playerUnit.team = playerTeam; this.playerUnit.alive = true; this.playerUnit.hp = HP; this.playerUnit.deadT = 0;
     this.units = [this.playerUnit];
     this.projectiles.units = this.units;
@@ -269,14 +271,24 @@ export class Battle {
     this.bots = []; this.units = []; this.projectiles.units = this.units;
   }
 
+  stat(u) { let s = this.stats.get(u); if (!s) this.stats.set(u, s = { k: 0, d: 0, a: 0 }); return s; }
+  // linhas do placar: todos os jogadores/bots da partida, com KDA
+  scoreboard() {
+    return this.units.map((u) => ({ name: u.name, team: u.team, me: u === this.playerUnit, ...this.stat(u) }));
+  }
+
   addKill(team, killer, victim) {
     if (this.over) return;
     this.score[team]++;
     const p = this.playerUnit;
+    this.stat(victim).d++;
+    if (killer && killer !== victim) this.stat(killer).k++;
+    for (const [u, t] of victim.hits) if (u !== killer && this.time - t <= ASSIST_WINDOW) this.stat(u).a++;
     if (victim !== p) {
       if (killer === p) { if (this.cb.onPlayerKill) this.cb.onPlayerKill(victim.name); }
       else if (victim.hits.has(p) && this.time - victim.hits.get(p) <= ASSIST_WINDOW && this.cb.onPlayerAssist) this.cb.onPlayerAssist(victim.name);
     }
+    if (victim === p) p.hits.clear();   // (os bots limpam ao renascer)
     if (this.score[team] >= GOAL) { this.over = true; this.winner = team; if (this.cb.onEnd) this.cb.onEnd(team, this.time); }
   }
 
@@ -284,6 +296,7 @@ export class Battle {
     const p = this.playerUnit;
     if (!p.alive || this.over) return;
     p.hp -= n; p.lastHit = this.time;
+    if (owner) p.hits.set(owner, this.time);
     if (this.cb.onPlayerHit) this.cb.onPlayerHit();
     if (p.hp <= 0) { p.alive = false; p.deadT = RESPAWN; this.addKill(byTeam, owner, p); if (this.cb.onPlayerDown) this.cb.onPlayerDown(owner ? owner.name : ''); }
   }
@@ -301,6 +314,14 @@ export class Battle {
   mpKill(m) {
     this.score.loyal = m.score.loyal; this.score.chaos = m.score.chaos;
     const killer = m.k === this.mpId ? this.playerUnit : this.remote(m.k), p = this.playerUnit;
+    // KDA: o host manda quem matou (k), quem morreu (v) e quem assistiu (as)
+    const unit = (id) => (id === this.mpId ? p : this.remote(id));
+    const vu = unit(m.v); if (vu) this.stat(vu).d++;
+    if (killer) this.stat(killer).k++;
+    for (const id of m.as || []) {
+      const u = unit(id); if (u) this.stat(u).a++;
+      if (id === this.mpId && this.cb.onPlayerAssist) this.cb.onPlayerAssist(vu ? vu.name : (this.nameOf ? this.nameOf(m.v) : ''));
+    }
     if (m.v === this.mpId) {
       p.alive = false; p.hp = 0; p.deadT = 1e9;
       if (this.cb.onPlayerDown) this.cb.onPlayerDown(killer ? killer.name : (this.nameOf ? this.nameOf(m.k) : ''));

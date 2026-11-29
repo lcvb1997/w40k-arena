@@ -113,6 +113,16 @@ export function playStep(vol = 1) {
   play(`step_${i}`, { gain: 0.55 * vol, rate: 0.95 + Math.random() * 0.1 });
 }
 
+// Pulo: impulso da decolagem (passo pesado e grave) / aterrissagem (passo duplo, mais forte). `vol` 0..1.
+export function playJump(vol = 1) {
+  let i; do { i = 1 + Math.floor(Math.random() * 8); } while (i === lastStep); lastStep = i;
+  play(`step_${i}`, { gain: 0.8 * vol, rate: 0.8 + Math.random() * 0.08 });
+}
+export function playLand(vol = 1) {
+  let i; do { i = 1 + Math.floor(Math.random() * 8); } while (i === lastStep); lastStep = i;
+  play(`step_${i}`, { gain: 1.0 * vol, rate: 0.72 + Math.random() * 0.08 });
+}
+
 // ---------- Vozes (public/audio/voz, ver tools/dow/export_voices.py) ----------
 let voiceManifest = null;
 const voiceBufs = {};      // arquivo -> {buf, t0, t1} (início/fim sem silêncio)

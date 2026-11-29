@@ -13,7 +13,7 @@ import { Battle, GOAL, TEAM_NAME } from './battle.js';
 import { NameTags } from './nametags.js';
 import { Net } from './net.js';
 import { RemotePlayers, SEND_HZ } from './remote.js';
-import { initAudio, playHit, playKill, playShot, playReload, playStep, playVoice, playVoiceAt, voiceBusy, playMusic, stopMusic } from './audio.js';
+import { initAudio, playHit, playKill, playShot, playReload, playStep, playJump, playLand, playVoice, playVoiceAt, voiceBusy, playMusic, stopMusic } from './audio.js';
 
 const RES_H = 720; // altura interna (antes 288 = pixelado demais)
 
@@ -194,7 +194,7 @@ function endMatch(winner, time) {
   show('result', true); $('dead').classList.remove('show');
   playMusic(winner);   // vitória: tema do seu time; derrota: tema de quem venceu
 }
-$('again').addEventListener('click', () => { stopMusic(); if (mp) return enterMenu(); state = 'play'; beginMatch(); canvas.requestPointerLock(); });   // multiplayer: volta ao lobby, o host inicia de novo
+$('again').addEventListener('click', () => { stopMusic(); enterMenu(); if (net.connected) net.send({ t: 'set', ready: true }); });   // multiplayer: sala de espera já marcado como pronto; a partida começa quando todos derem ready
 $('resChange').addEventListener('click', enterMenu);
 function setSide(side) {
   select.setSide(side);
@@ -269,10 +269,28 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyQ' && !e.repeat && state === 'play') wheelSet(true);
   if (e.code === 'KeyR' && !e.repeat && state === 'play') startReload();
   if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) jumpPressed = true; }
+  if (e.code === 'Tab') { e.preventDefault(); if (state === 'play') boardSet(true); }   // Tab segurado: placar KDA
   keys.add(e.code);
 });
-window.addEventListener('keyup', (e) => { keys.delete(e.code); if (e.code === 'KeyQ' && wheel.open) wheelConfirm(); });
-window.addEventListener('blur', () => { if (wheel.open) wheelSet(false); keys.clear(); firing = false; cam.zoomWant = 0; });
+window.addEventListener('keyup', (e) => { keys.delete(e.code); if (e.code === 'KeyQ' && wheel.open) wheelConfirm(); if (e.code === 'Tab') boardSet(false); });
+window.addEventListener('blur', () => { if (wheel.open) wheelSet(false); boardSet(false); keys.clear(); firing = false; cam.zoomWant = 0; });
+
+// ---------- Placar KDA (segurar Tab) ----------
+let boardOn = false, boardT = 0;
+function boardSet(on) {
+  boardOn = on; $('board').classList.toggle('show', on);
+  if (on) boardDraw();
+}
+function boardDraw() {
+  boardT = 0;
+  const rows = battle.scoreboard(), esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const table = (team, cls) => {
+    const list = rows.filter((r) => r.team === team).sort((x, y) => y.k - x.k || x.d - y.d || y.a - x.a || x.name.localeCompare(y.name));
+    return `<table class="${cls}"><caption>${TEAM_NAME[team]} · ${battle.score[team]}</caption><tr><th>Player</th><th>K</th><th>D</th><th>A</th></tr>`
+      + list.map((r) => `<tr class="${r.me ? 'me' : ''}"><td>${esc(r.name)}</td><td>${r.k}</td><td>${r.d}</td><td>${r.a}</td></tr>`).join('') + '</table>';
+  };
+  $('board').firstChild.innerHTML = table('loyal', 'a') + table('chaos', 'b');
+}
 let firing = false;
 // ---------- Munição ----------
 const MAG = 30, RELOAD_TIME = 2.4; // 30 balas por pente; reserva infinita (por enquanto)
@@ -357,7 +375,7 @@ function lobbyRender() {
     const ch = CHAPTERS[p.chapter], row = document.createElement('div'), nm = document.createElement('b'), c = document.createElement('small'), st = document.createElement('small');
     row.className = 'row'; nm.textContent = p.name + (p.id === net.id ? ' (you)' : '');
     c.textContent = ch ? ch.name : p.chapter; c.className = ch ? ch.side : '';
-    if (p.id === L.host) { st.textContent = 'host'; st.className = 'host'; } else if (p.inMatch) st.textContent = 'in match'; else if (p.ready) { st.textContent = 'ready'; st.className = 'ok'; }
+    if (p.id === L.host) { st.textContent = p.ready ? 'host · ready' : 'host'; st.className = p.ready ? 'ok' : 'host'; } else if (p.inMatch) st.textContent = 'in match'; else if (p.ready) { st.textContent = 'ready'; st.className = 'ok'; }
     row.append(nm, c, st); list.appendChild(row);
   }
   const inPlay = L.phase === 'play', joinable = inPlay && me && !me.inMatch;
@@ -365,8 +383,8 @@ function lobbyRender() {
   $('lbReady').textContent = me && me.ready ? 'Not ready' : 'Ready';
   $('lbStart').style.display = joinable || (!inPlay && net.isHost) ? '' : 'none';
   $('lbStart').textContent = joinable ? 'Join match' : 'Start match';
-  const others = L.players.filter((p) => p.id !== L.host), rdy = others.filter((p) => p.ready).length;
-  $('lbHint').textContent = inPlay ? 'Match in progress' : net.isHost ? `${rdy}/${others.length} ready · pick your marine (← →) and start anytime` : 'Waiting for the host · pick your marine with ← →';
+  const rdy = L.players.filter((p) => p.ready).length;
+  $('lbHint').textContent = inPlay ? 'Match in progress' : `${rdy}/${L.players.length} ready · starts when everyone is ready${net.isHost ? ' (or press Start)' : ''} · pick your marine with ← → · Leave if you don't want to play`;
 }
 async function lobbyEnter(how) {
   $('lbErr').textContent = ''; $('lbJoin').disabled = $('lbCreate').disabled = true;
@@ -377,7 +395,7 @@ async function lobbyEnter(how) {
   $('lbJoin').disabled = $('lbCreate').disabled = false; lobbyRender();
 }
 net.on('lobby', lobbyRender)
-  .on('start', () => { if (state === 'menu') { mp = true; startPlay(); } })
+  .on('start', () => { if (state === 'menu' || state === 'over') { mp = true; startPlay(); } })
   .on('st', (m) => { dbg.rx++; if (mp) { try { remotes.state(m); } catch (e) { dbg.err = String(e && e.message || e); console.error(e); } } })
   .on('vox', (m) => {   // fala de um aliado: volume e pan pela distância até ele
     const u = remotes.map.get(m.id); if (!u || !u.got || !u.alive || !WHEEL[m.i]) return;
@@ -419,8 +437,12 @@ function frame() {
   const dt = Math.min(clock.getDelta(), 0.05);
   t += dt;
 
+  if (boardOn) { if (state !== 'play') boardSet(false); else if ((boardT += dt) > 0.25) boardDraw(); }   // placar aberto: atualiza 4x por segundo
   if (state === 'play') {
+    const wasGrounded = player.grounded, vyBefore = player.vel.y;
     player.update(dt, readInput(), cam.yaw);
+    if (wasGrounded && !player.grounded && player.vel.y > 0) playJump();            // decolou (pulo; cair de borda não toca)
+    else if (!wasGrounded && player.grounded && vyBefore < -2) playLand(Math.min(1, -vyBefore / 8)); // aterrissou
   } else {
     readInput();
     player.vel.set(0, 0, 0);
@@ -429,7 +451,7 @@ function frame() {
   // câmera ANTES do marine: o ponto do crosshair e o tiro precisam da pose atual da câmera (antes ela ficava 1 quadro atrasada)
   if (state !== 'menu' && state !== 'name') { cam.update(dt, player.pos); camera.updateMatrixWorld(true); }
   let moveRel = 0;   // fora do bloco: também é enviado aos outros jogadores (multiplayer)
-  if (marine) {
+  if (marine) {
   marine.root.position.copy(player.pos);
   marine.root.rotation.y = player.facing;
   if (state === 'play') projectiles.aimPoint(camera, _aim); // ponto que o crosshair está mirando

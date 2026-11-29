@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { createMarine } from './marine.js';
 import { CHAPTERS } from './chapters.js';
-import { playShotAt, playStep } from './audio.js';
+import { playShotAt, playStep, playJump, playLand } from './audio.js';
 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 export const SEND_HZ = 20;
@@ -25,12 +25,18 @@ class RemoteUnit {
   }
   apply(m) {
     const t = this.tgt; t.x = m.x; t.y = m.y; t.z = m.z; t.f = m.f;
-    const s = this.st; s.speed = m.s; s.moveRel = m.m; s.grounded = !!m.g; s.groundY = m.gy; s.firing = !!m.fi; s.ads = !!m.ads; s.reload = m.rl;
+    const s = this.st, wasG = s.grounded;
+    if (this.got && this.cam) { // pulo/aterrissagem de outro jogador: volume pela distância
+      const dd = Math.hypot(t.x - this.cam.x, t.z - this.cam.z), att = Math.max(0, 1 - dd / 30);
+      if (att > 0) { if (wasG && !m.g) playJump(att); else if (!wasG && m.g) playLand(att); }
+    }
+    s.speed = m.s; s.moveRel = m.m; s.grounded = !!m.g; s.groundY = m.gy; s.firing = !!m.fi; s.ads = !!m.ads; s.reload = m.rl;
     if (m.a) { this.aim.set(m.a[0], m.a[1], m.a[2]); s.aim = this.aim; } else s.aim = null;
     if (!this.got) { this.got = true; this.pos.set(t.x, t.y, t.z); this.facing = t.f; this.marine.root.visible = this.marine.shadow.visible = true; }
   }
   update(dt, cam) {
     if (!this.got) return;
+    this.cam = cam;
     const t = this.tgt, k = Math.min(1, dt * 14);
     this.pos.x += (t.x - this.pos.x) * k; this.pos.y += (t.y - this.pos.y) * k; this.pos.z += (t.z - this.pos.z) * k;
     this.facing += wrap(t.f - this.facing) * k;
@@ -40,6 +46,11 @@ class RemoteUnit {
     m.update(dt, {
       speed: s.speed, moveRel: s.moveRel, grounded: s.grounded, groundY: s.groundY, firing: s.firing, ads: s.ads, reload: s.reload, aimPoint: s.aim,
       onShot: () => playShotAt(dd, (dx * b.camRX + dz * b.camRZ) / dd),
+      onMuzzle: (origin) => {   // projétil só visual: sai do cano rumo ao ponto mirado pelo outro jogador; o dano é decidido por quem atira (src/room.js)
+        const fwd = new THREE.Vector3(Math.sin(this.facing), 0, Math.cos(this.facing));
+        const tg = s.aim ? this.aim.clone() : origin.clone().addScaledVector(fwd, 30);
+        b.projectiles.fire(origin, tg, fwd, new THREE.Vector3(this.pos.x, 1.45, this.pos.z), this.team, 'remote', this, true);   // owner = este jogador: o tiro não bate no próprio atirador
+      },
       onStep: (v) => { if (dd < 30) playStep(v * (1 - dd / 30)); },
     });
   }

@@ -167,6 +167,20 @@
   #tags { position:fixed; inset:0; pointer-events:none; z-index:3; overflow:hidden; }
   #tags .tag { position:absolute; left:0; top:0; white-space:nowrap; font-size:12px; letter-spacing:.08em; text-shadow:0 1px 2px #000, 0 0 3px #000; will-change:transform; }
   #tags .tag.ally { color:#6fa8ff; } #tags .tag.foe { color:#ff6a5a; }
+  #board { position:fixed; left:50%; top:84px; transform:translateX(-50%); z-index:6; display:none; pointer-events:none; max-height:calc(100vh - 100px); overflow:hidden;
+    background:#0a0708d9; border:1px solid #c9a22755; padding:14px 18px 8px; text-shadow:0 1px 0 #000; }
+  #board.show { display:block; }
+  #board .cols { display:flex; gap:22px; }
+  #board table { border-collapse:collapse; width:330px; font-size:14px; color:#d8cfc0; }
+  #board caption { text-align:left; font-size:13px; letter-spacing:.2em; text-transform:uppercase; padding-bottom:4px; }
+  #board .a caption { color:#6a9cf0; } #board .b caption { color:#e0604f; }
+  #board th { font-weight:normal; font-size:10px; letter-spacing:.18em; color:#8d8678; text-align:right; padding:2px 6px; border-bottom:1px solid #ffffff22; }
+  #board td { text-align:right; padding:2px 6px; line-height:1.25; width:34px; font-variant-numeric:tabular-nums; }
+  #board th:first-child, #board td:first-child { text-align:left; width:auto; }
+  #board td:first-child { overflow:hidden; text-overflow:ellipsis; max-width:170px; white-space:nowrap; }
+  #board tr.me td { background:#c9a22722; color:#f1d27a; }
+  #board tr.dead td:first-child { opacity:.5; }
+  #board .hint { text-align:center; font-size:10px; letter-spacing:.18em; text-transform:uppercase; color:#8d8678; margin-top:8px; }
   #feed { position:fixed; left:50%; top:62%; transform:translateX(-50%); z-index:5; pointer-events:none; text-align:center; display:flex; flex-direction:column; align-items:center; gap:4px; }
   #feed .it { text-transform:uppercase; letter-spacing:.2em; text-shadow:0 2px 0 #000, 0 0 8px #000; animation:feedIn .18s ease-out, feedOut .5s ease-in 2.2s forwards; }
   #feed .it.kill { font-size:22px; color:#f1d27a; } #feed .it.kill b { color:#ff6a5a; font-weight:normal; }
@@ -244,6 +258,7 @@
 <div id="dead">You fell<small id="deadBy"></small><small>respawning…</small></div>
 <div id="result" class="overlay"><h1 id="resTitle">Victory</h1><div class="sub" id="resSub"></div>
   <div><button id="again">Play again</button><button id="resChange" class="ghost">Change marine</button></div></div>
+<div id="board"><div class="cols"></div><div class="hint">Hold Tab · K / D / A = kills / deaths / assists</div></div>
 <div id="hit"></div>
 <div id="tags"></div>
 <div id="feed"></div>

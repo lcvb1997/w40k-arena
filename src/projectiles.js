@@ -58,7 +58,7 @@ export class Projectiles {
     return out.copy(origin).addScaledVector(dir, best);
   }
 
-  fire(origin, target, fallbackDir, bodyPoint, team = 'player', shooter = 'player', owner = null) {
+  fire(origin, target, fallbackDir, bodyPoint, team = 'player', shooter = 'player', owner = null, cosmetic = false) {   // cosmetic: só visual (tiro de jogador remoto; o dano quem decide é o atirador/host)
     // 1) cano dentro de um sólido: o tiro explode ali mesmo
     if (this.world.insideSolid(origin)) { this.impact(origin.clone(), null); return; }
     // 2) parede entre o corpo e o cano (encostado na estrutura, cano para o outro lado): explode no ponto de contato
@@ -78,7 +78,7 @@ export class Projectiles {
     g.position.copy(origin);
     g.lookAt(origin.clone().add(dir));
     this.scene.add(g);
-    this.bolts.push({ g, dir, dist: 0, team, shooter, owner, near: false });
+    this.bolts.push({ g, dir, dist: 0, team, shooter, owner, near: false, cosmetic });
   }
 
   impact(point, normal) {
@@ -105,16 +105,18 @@ export class Projectiles {
       const wh = this.world.raycast(p, b.dir, step);
       let hitT = wh ? wh.distance : Infinity, normal = wh ? wh.normal : null;
       // alvos de treino (dummies): só levam dano dos tiros do jogador
-      let hitTarget = null, hitUnit = null, headHit = false;
+      let hitTarget = null, hitUnit = null, headHit = false, hitAlly = false;
       if (b.shooter === 'player') for (const d of this.targets) {
         if (!d.alive) continue;
         const th = this.ray.intersectObjects(d.meshes, false);
         if (th.length && th[0].distance < hitT) { hitT = th[0].distance; hitTarget = d; normal = th[0].face ? th[0].face.normal.clone().transformDirection(th[0].object.matrixWorld) : null; }
       }
       if (b.dir.y < -1e-4) { const tg = -p.y / b.dir.y; if (tg >= 0 && tg < Math.min(step, hitT)) { hitT = tg; normal = new THREE.Vector3(0, 1, 0); hitTarget = null; } }
-      // unidades da batalha (jogador e bots): esferas no peito e na cabeça; só do time adversário. Tiro que passa perto do jogador = "sob fogo"
+      // unidades da batalha (jogador e bots): esferas no peito e na cabeça. Inimigo leva dano; aliado BLOQUEIA o tiro (explode nele) sem levar dano;
+      // o próprio atirador é ignorado. Tiro que passa perto do jogador = "sob fogo"
       for (const u of this.units) {
-        if (!u.alive || u.team === b.team) continue;
+        if (!u.alive || u === b.owner) continue;
+        const ally = u.team === b.team;
         const dx = u.pos.x - p.x, dz = u.pos.z - p.z;
         if (dx * dx + dz * dz > (step + 4) * (step + 4)) continue;
         for (const [oy, r, isHead] of SPHERES) {
@@ -122,16 +124,18 @@ export class Projectiles {
           const t = Math.max(0, Math.min(step, c.dot(b.dir)));
           const d = c.sub(this.tmpV2.copy(b.dir).multiplyScalar(t)).length();
           // a cabeça vem primeiro na lista: vence empates (<=) com as esferas do corpo
-          if (d < r && (t < hitT || (isHead && hitUnit === u && t <= hitT + 0.15))) { hitT = t; hitUnit = u; hitTarget = null; normal = null; headHit = isHead; }
-          else if (u.isPlayer && d < 3 && !b.near) { b.near = true; if (this.onNearMiss) this.onNearMiss(); }
+          if (d < r && (t < hitT || (isHead && hitUnit === u && t <= hitT + 0.15))) { hitT = t; hitUnit = u; hitAlly = ally; hitTarget = null; normal = null; headHit = isHead; }
+          else if (!ally && u.isPlayer && d < 3 && !b.near) { b.near = true; if (this.onNearMiss) this.onNearMiss(); }
         }
       }
       if (hitT <= step) {
         if (hitUnit) {
-          this.lastHead = headHit;   // lido pelo callback de abate (main.js) durante damage()
-          if (b.shooter === 'player' && this.onHit) this.onHit(headHit, hitUnit);   // som de acerto (antes do dano, para o abate soar por cima)
-          hitUnit.damage(headHit ? UNIT_DAMAGE * HEAD_MULT : UNIT_DAMAGE, b.team, b.owner);
-          if (headHit && this.onHeadshot && b.shooter === 'player') this.onHeadshot(hitUnit);
+          if (!b.cosmetic && !hitAlly) {
+            this.lastHead = headHit;   // lido pelo callback de abate (main.js) durante damage()
+            if (b.shooter === 'player' && this.onHit) this.onHit(headHit, hitUnit);   // som de acerto (antes do dano, para o abate soar por cima)
+            hitUnit.damage(headHit ? UNIT_DAMAGE * HEAD_MULT : UNIT_DAMAGE, b.team, b.owner);
+            if (headHit && this.onHeadshot && b.shooter === 'player') this.onHeadshot(hitUnit);
+          }
         }
         if (hitTarget) { const was = hitTarget.alive; hitTarget.damage(DAMAGE); if (was && !hitTarget.alive && this.onKill) this.onKill(hitTarget); }
         this.impact(p.clone().addScaledVector(b.dir, hitT), normal);
