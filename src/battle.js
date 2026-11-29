@@ -6,7 +6,7 @@ import { playShotAt } from './audio.js';
 // Batalha de teste de escala: 15 Space Marines (Imperium) x 15 Marines do Chaos controlados por IA, mais o jogador no time que escolheu.
 // Cada abate vale 1 ponto para o time; quem chegar a GOAL primeiro vence. Bots caídos reaparecem na zona do próprio time.
 export const GOAL = 50;
-export const BOTS_PER_SIDE = 15;
+export const BOTS_PER_SIDE = 0;
 const HP = 100;
 const RESPAWN = 4;          // s para reaparecer (bots e jogador)
 const R = 0.45;             // raio de colisão dos bots
