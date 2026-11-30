@@ -19,7 +19,7 @@
   .overlay { position:fixed; inset:0; display:none; flex-direction:column; align-items:center;
     justify-content:flex-end; padding-bottom:6vh; background:linear-gradient(transparent 40%, rgba(0,0,0,.85)); }
   .overlay.show { display:flex; }
-  #pause { justify-content:center; padding:0; background:none; pointer-events:none; z-index:7; }
+  #pause { justify-content:center; padding:0; background:rgba(0,0,0,.35); pointer-events:none; z-index:7; }
   #pause button { pointer-events:auto; }
   h1 { margin:0 0 .3em; font-size:clamp(22px,4vw,44px); letter-spacing:.35em; text-transform:uppercase;
     color:var(--gold); text-shadow:0 0 12px #000, 0 2px 0 var(--blood); font-weight:normal; text-align:center; }
@@ -230,7 +230,7 @@
     </div>
     <button id="lbClose" class="ghost">Leave</button>
   </div>
-  <div class="keys">Click a hero to select · double-click or ENTER to play · ← → switch<br>
+  <div class="keys">Click a hero to select · "Enter battle" or ENTER to play · ← → switch<br>
     WASD move · MOUSE camera · SHIFT run · CLICK shoot · RIGHT BUTTON zoom · R reload · HOLD Q command wheel · SPACE jump</div>
 </div>
 

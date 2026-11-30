@@ -54,7 +54,6 @@ export class HeroSelect {
     canvas.addEventListener('pointermove', (e) => this._move(e));
     canvas.addEventListener('pointerdown', (e) => this._move(e));
     canvas.addEventListener('click', () => { if (this.active && this.hover) this.select(this.hover); });
-    canvas.addEventListener('dblclick', () => { if (this.active && this.hover) { this.select(this.hover); this.onConfirm?.(); } });
     this.setSide('loyalist');
   }
 

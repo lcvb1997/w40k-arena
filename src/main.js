@@ -82,7 +82,7 @@ function feed(kind, name) {
 const lastSay = {};
 function say(key, cats, minGap, force = false, priority = 0) {
   const now = performance.now() / 1000;
-  if (state !== 'play' || now - (lastSay[key] ?? -99) < minGap || voiceBusy()) return;   // fala em curso nunca é cortada (force só ignora o intervalo mínimo)
+  if (state !== 'play' || now - (lastSay[key] ?? -99) < minGap || (voiceBusy() && priority < 2)) return;   // fala em curso não é cortada, exceto pelo grito de abate (priority 2)
   lastSay[key] = now;
   const loyal = CHAPTERS[chapterKey].side === 'loyalist';
   playVoice(...voiceWho(), cats, { priority });
@@ -233,7 +233,8 @@ document.addEventListener('pointerlockchange', () => {
 window.addEventListener('keydown', (e) => {
   if (e.code !== 'Escape' || e.repeat || state !== 'play') return;
   if (wheel.open) wheelSet(false);
-  show('pause', true);
+  if ($('pause').classList.contains('show')) { show('pause', false); canvas.requestPointerLock(); }   // ESC de novo: fecha a tela
+  else show('pause', true);
 });
 $('change').addEventListener('click', () => { show('pause', false); enterMenu(); });
 canvas.addEventListener('click', () => {
