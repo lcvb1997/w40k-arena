@@ -131,6 +131,19 @@ function sampleRoot(clip, phase, out) {
   out.copy(clip.root[i]).lerp(clip.root[i + 1], f - i);
 }
 
+// Esferas de colisão que seguem o esqueleto: centro = osso a (ou ponto t entre os ossos a e b), + up em Y; r = raio; head = tiro na cabeça.
+// A cabeça vem primeiro (vence empates). Cobre cabeça, tronco, pelve, braços e pernas.
+const _side = (s) => [
+  { a: `bip01_${s}_thigh`, b: `bip01_${s}_calf`, t: 0.5, r: 0.2 }, { a: `bip01_${s}_calf`, b: `bip01_${s}_foot`, t: 0.5, r: 0.17 },
+  { a: `bip01_${s}_foot`, r: 0.17 },
+  { a: `bip01_${s}_upperarm`, b: `bip01_${s}_forearm`, t: 0.5, r: 0.14 }, { a: `bip01_${s}_forearm`, b: `bip01_${s}_hand`, t: 0.5, r: 0.13 },
+];
+export const HIT_DEFS = [
+  { a: 'bip01_head', r: 0.22, head: true, up: 0.1 },
+  { a: 'bip01_spine2', r: 0.4 }, { a: 'bip01_spine1', r: 0.38 }, { a: 'bip01_pelvis', r: 0.34 },
+  ..._side('l'), ..._side('r'),
+].map((d) => ({ b: null, t: 0, up: 0, head: false, ...d }));
+
 // Cria um marine animado. Pés em y = 0, olhando para +Z.
 export function createMarine(key, tint = null) {
   const root = new THREE.Group();
@@ -157,6 +170,8 @@ export function createMarine(key, tint = null) {
     info.set(o, e); rig.push(e);
   });
   const hips = rig.find((e) => e.name === 'bip01');
+  const hitDefs = HIT_DEFS.map((d) => ({ ...d, A: model.getObjectByName(d.a) || null, B: d.b ? model.getObjectByName(d.b) || null : null }));
+  const _ha = new THREE.Vector3();
   // --- recarga: grupos de ossos e medidas do braço esquerdo (no repouso, espaço do modelo sem espelho) ---
   const under = (e, anc) => { for (let q = e; q; q = q.parent) if (q === anc) return true; return false; };
   const byName = (n) => rig.find((e) => e.name === n);
@@ -400,6 +415,16 @@ export function createMarine(key, tint = null) {
 
   return {
     root, shadow, update,
+    // posição X/Z do quadril na cena (onde o corpo realmente aparece; a animação/espelho pode deslocá-lo da posição lógica)
+    hipsXZ(out) { const e = hips ? hips.bone.matrixWorld.elements : null; return e ? out.set(e[12], e[14]) : null; },
+    // centro (cena) da esfera de colisão i (ver HIT_DEFS): segue os ossos animados; null se o osso não existe
+    hitPoint(i, out) {
+      const d = hitDefs[i]; if (!d.A) return null;
+      const e = d.A.matrixWorld.elements;
+      out.set(e[12], e[13] + d.up, e[14]);
+      if (d.B) { const f = d.B.matrixWorld.elements; out.lerp(_ha.set(f[12], f[13] + d.up, f[14]), d.t); }
+      return out;
+    },
     get dead() { return !!s.die; },
     // levou um tiro: reinicia o flinch (só se o anterior já passou do pico, para rajadas não travarem o corpo)
     hit() { if (!s.die && s.hurt > 0.35) s.hurt = 0; },

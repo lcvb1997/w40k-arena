@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { HIT_DEFS } from './marine.js';
 
 // Projéteis de bolter: um traço luminoso que voa do cano até o ponto da mira e explode em faíscas ao bater.
 const SPEED = 95;        // m/s
@@ -7,6 +8,7 @@ const DAMAGE = 10;       // dano por tiro nos dummies
 const UNIT_DAMAGE = 14;  // dano por tiro no corpo (100 de vida): 8 tiros ≈ 1,4 s de TTK a ~5,6 tiros/s
 const HEAD_MULT = 2.8;   // tiro na cabeça: 14 × 2,8 ≈ 39 → 3 tiros ≈ 0,5 s
 const SPHERES = [[1.66, 0.22, true], [1.2, 0.4, false], [0.7, 0.45, false]]; // [altura, raio, cabeça?]: cabeça, peito, quadril/tronco
+const FALLBACK = SPHERES.map(([h, r, head]) => ({ h, r, head }));   // unidade sem modelo (o jogador local): 3 esferas fixas
 const LEN_CORE = 0.8, LEN_TRAIL = 3.2;
 
 let sparkTex = null;
@@ -38,7 +40,14 @@ export class Projectiles {
     this.coreMat = new THREE.MeshBasicMaterial({ color: 0xfff0b0, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false });
     this.trailMat = new THREE.MeshBasicMaterial({ color: 0xff7a22, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.55, fog: false });
     this.sparkMat = new THREE.SpriteMaterial({ map: getSparkTex(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false });
-    this.tmpV = new THREE.Vector3(); this.tmpV2 = new THREE.Vector3();
+    this.tmpV = new THREE.Vector3(); this.tmpV2 = new THREE.Vector3(); this.tmpV3 = new THREE.Vector3();
+  }
+
+  // esferas de colisão da unidade: as do esqueleto do modelo (HIT_DEFS) ou, sem modelo, 3 fixas
+  hitOf(u) { return u.marine && u.marine.hitPoint ? HIT_DEFS : FALLBACK; }
+  // centro da esfera i: segue os ossos animados; sem modelo, pos + altura fixa
+  sphereCenter(u, i, out) {
+    return (u.marine && u.marine.hitPoint && u.marine.hitPoint(i, out)) || out.set(u.pos.x, u.pos.y + (FALLBACK[i] ? FALLBACK[i].h : 1), u.pos.z);
   }
 
   // Ponto que o crosshair está mirando (raio saindo da câmera): primeiro obstáculo ou chão; sem nada, 100 m à frente.
@@ -55,6 +64,20 @@ export class Projectiles {
       if (th.length) best = Math.min(best, th[0].distance);
     }
     if (dir.y < -1e-4) best = Math.min(best, -origin.y / dir.y);
+    // unidades (bots e jogadores remotos): o crosshair também "pega" o corpo deles; sem isso o ponto de mira cai atrás do alvo
+    // e a bala (que sai do cano, deslocado da câmera) passa ao lado dele
+    for (const u of this.units) {
+      if (!u.alive || u.isPlayer) continue;
+      const hs = this.hitOf(u);
+      for (let i = 0; i < hs.length; i++) {
+        const r = hs[i].r, sc = this.sphereCenter(u, i, this.tmpV);
+        const cx = sc.x - origin.x, cy = sc.y - origin.y, cz = sc.z - origin.z;
+        const t = cx * dir.x + cy * dir.y + cz * dir.z;
+        if (t < 0) continue;
+        const d2 = cx * cx + cy * cy + cz * cz - t * t;
+        if (d2 < r * r) best = Math.min(best, t - Math.sqrt(r * r - d2));
+      }
+    }
     return out.copy(origin).addScaledVector(dir, best);
   }
 
@@ -119,8 +142,10 @@ export class Projectiles {
         const ally = u.team === b.team;
         const dx = u.pos.x - p.x, dz = u.pos.z - p.z;
         if (dx * dx + dz * dz > (step + 4) * (step + 4)) continue;
-        for (const [oy, r, isHead] of SPHERES) {
-          const c = this.tmpV.set(dx, u.pos.y + oy - p.y, dz);
+        const hs = this.hitOf(u);
+        for (let si = 0; si < hs.length; si++) {
+          const r = hs[si].r, isHead = hs[si].head;
+          const c = this.tmpV.copy(this.sphereCenter(u, si, this.tmpV3)).sub(p);
           const t = Math.max(0, Math.min(step, c.dot(b.dir)));
           const d = c.sub(this.tmpV2.copy(b.dir).multiplyScalar(t)).length();
           // a cabeça vem primeiro na lista: vence empates (<=) com as esferas do corpo

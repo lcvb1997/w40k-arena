@@ -69,6 +69,8 @@ function pushOut(world, p, r) {
   p.x = THREE.MathUtils.clamp(p.x, -b, b); p.z = THREE.MathUtils.clamp(p.z, -b, b);
 }
 
+const TEST_DUMMY = false;   // depuração de hitbox: adiciona um inimigo parado na partida (mude para false para remover)
+
 class Bot {
   constructor(battle, team, modelKey, name) {
     this.battle = battle; this.team = team; this.isPlayer = false; this.name = name;
@@ -87,7 +89,7 @@ class Bot {
   dispose() { this.battle.scene.remove(this.marine.root); this.battle.scene.remove(this.marine.shadow); }
 
   respawn() {
-    this.battle.place(this, this.team);
+    if (this.home) this.pos.copy(this.home); else this.battle.place(this, this.team);
     this.hp = HP; this.alive = true; this.target = null; this.firing = false; this.stuckT = 0; this.hits.clear();
     this.marine.revive();
   }
@@ -129,6 +131,11 @@ class Bot {
       this.deadT -= dt;
       if (this.deadT <= 0) this.respawn();
       m.root.position.copy(this.pos);
+      this.render(dt, cam, 0, 0, false);
+      return;
+    }
+    if (this.home) {   // bot de teste parado: não pensa, não anda, não atira
+      m.root.position.copy(this.pos); m.root.rotation.y = this.facing;
       this.render(dt, cam, 0, 0, false);
       return;
     }
@@ -258,6 +265,15 @@ export class Battle {
         this.place(bot, team);
         this.units.push(bot); this.bots.push(bot);
       }
+    }
+    if (TEST_DUMMY) {   // bot de teste de hitbox: inimigo parado, 12 m à frente do jogador, virado para ele
+      const et = playerTeam === 'loyal' ? 'chaos' : 'loyal';
+      const model = Object.values(CHAPTERS).find((c) => c.side === (et === 'loyal' ? 'loyalist' : 'chaos')).model;
+      const d = new Bot(this, et, model, 'Parado');
+      const yaw = this.spawnYaw;
+      d.home = new THREE.Vector3(this.player.pos.x + Math.sin(yaw) * 12, 0, this.player.pos.z + Math.cos(yaw) * 12);
+      d.pos.copy(d.home); d.facing = yaw + Math.PI;
+      this.units.push(d); this.bots.push(d);
     }
   }
 

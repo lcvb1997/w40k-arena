@@ -347,17 +347,6 @@ function readInput() {
 const net = new Net();
 const remotes = new RemotePlayers(battle, net, () => tags.clear());
 let mp = false, sendT = 0;
-// DIAGNÓSTICO TEMPORÁRIO (multiplayer): remover depois
-const dbg = { rx: 0, tx: 0, err: '' };
-const dbgEl = document.createElement('div');
-dbgEl.style.cssText = 'position:fixed;left:6px;bottom:6px;z-index:99;font:11px monospace;color:#0f0;background:#000a;padding:4px 6px;pointer-events:none;white-space:pre';
-document.body.appendChild(dbgEl);
-setInterval(() => {
-  if (!net.connected) { dbgEl.textContent = ''; return; }
-  const near = [...remotes.map.values()].map((u) => `${u.name}:${u.got ? Math.hypot(u.pos.x - player.pos.x, u.pos.z - player.pos.z).toFixed(0) + 'm' : 'sem-estado'}`).join(' ');
-  dbgEl.textContent = `mp=${mp} state=${state} id=${net.id} lobby=${net.lobby.players.map((p) => p.name + (p.inMatch ? '*' : '')).join(',')}\ntx=${dbg.tx} rx=${dbg.rx} remotos=[${near}] bots=${battle.bots.length}
-rxT=${JSON.stringify(net.rxT || {})} sala(st in/drop)=${net.room ? (net.room.stIn || 0) + '/' + (net.room.stDrop || 0) : '-'}${dbg.err ? '\nERRO: ' + dbg.err : ''}`;
-}, 500);
 battle.nameOf = (id) => (net.player(id) ? net.player(id).name : '');
 if (import.meta.env.DEV) window.__w40k = { net, remotes, battle, player, camera };   // só em dev: inspeção/teste
 const urlRoom = (new URLSearchParams(location.search).get('room') || '').toUpperCase().slice(0, 5);   // link de convite: ?room=CODIGO
@@ -396,7 +385,7 @@ async function lobbyEnter(how) {
 }
 net.on('lobby', lobbyRender)
   .on('start', () => { if (state === 'menu' || state === 'over') { mp = true; startPlay(); } })
-  .on('st', (m) => { dbg.rx++; if (mp) { try { remotes.state(m); } catch (e) { dbg.err = String(e && e.message || e); console.error(e); } } })
+  .on('st', (m) => { if (mp) { try { remotes.state(m); } catch (e) { console.error(e); } } })
   .on('vox', (m) => {   // fala de um aliado: volume e pan pela distância até ele
     const u = remotes.map.get(m.id); if (!u || !u.got || !u.alive || !WHEEL[m.i]) return;
     const dx = u.pos.x - battle.camPos.x, dz = u.pos.z - battle.camPos.z, dd = Math.hypot(dx, dz) || 1;
@@ -473,7 +462,7 @@ function frame() {
   if (mp && marine && net.connected && state === 'play') {   // posição/animação para os outros jogadores (20 Hz)
     sendT -= dt;
     if (sendT <= 0) {
-      sendT = 1 / SEND_HZ; dbg.tx++;
+      sendT = 1 / SEND_HZ;
       const r = (v) => Math.round(v * 100) / 100, p = player.pos;
       net.send({ t: 'st', x: r(p.x), y: r(p.y), z: r(p.z), f: r(player.facing), s: r(player.speed), m: r(moveRel), g: player.grounded ? 1 : 0, gy: r(player.groundY),
         ads: cam.zoomWant > 0 ? 1 : 0, fi: state === 'play' && firing && reloadT <= 0 && ammo > 0 && !battle.playerDead ? 1 : 0,
