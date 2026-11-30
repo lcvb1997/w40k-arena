@@ -122,7 +122,7 @@ export class Player {
     else { this.vel.x += (ex / el) * stepA; this.vel.z += (ez / el) * stepA; }
 
     // virar: atirando = encara a mira (câmera); senão, a direção do movimento
-    if (this.moving || input.firing) { // parado e sem atirar/mirar: o mouse só gira a câmera, o corpo fica
+    if (this.moving || input.firing || input.turn) { // parado e sem atirar/mirar: o mouse só gira a câmera, o corpo fica
       const target = input.aim ? Math.atan2(fx, fz) : Math.atan2(dx, dz);
       const d = angleDiff(this.facing, target);
       const maxTurn = (input.aim ? 16 : 9) * dt;

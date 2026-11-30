@@ -45,7 +45,7 @@ class RemoteUnit {
     const dx = this.pos.x - cam.x, dz = this.pos.z - cam.z, dd = Math.hypot(dx, dz) || 1;
     m.update(dt, {
       speed: s.speed, moveRel: s.moveRel, grounded: s.grounded, groundY: s.groundY, firing: s.firing, ads: s.ads, reload: s.reload, aimPoint: s.aim,
-      onShot: () => playShotAt(dd, (dx * b.camRX + dz * b.camRZ) / dd),
+      onShot: () => playShotAt(dd, (dx * b.camRX + dz * b.camRZ) / dd, this.team === 'chaos'),
       onMuzzle: (origin) => {   // projétil só visual: sai do cano rumo ao ponto mirado pelo outro jogador; o dano é decidido por quem atira (src/room.js)
         const fwd = new THREE.Vector3(Math.sin(this.facing), 0, Math.cos(this.facing));
         const tg = s.aim ? this.aim.clone() : origin.clone().addScaledVector(fwd, 30);

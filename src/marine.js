@@ -10,6 +10,14 @@ const cache = {};
 // Animações reais do Space Marine de Dawn of War: Dark Crusade (tools/dow/bake.py -> public/anims/dow_marine.json).
 // Cada clipe = por osso, rotação DELTA no espaço do modelo (mundo_anim * mundo_repouso^-1), amostrada em quadros fixos.
 let clips = null; // { nome: { frames, duration, root: Vector3[], bones: { osso: Quaternion[] } } }
+// Corpo a corpo (tools/dow/bake_melee.py -> public/anims/dow_melee.json): chaves '<projeto>:<clipe>' (marine, sergeant, assault). Ossos parados ficam fora do clipe (= identidade).
+let meleeClips = null;
+let swordGltf = null, chaosSwordGltf = null; // chaosSwordGltf: tools/dow/extract_chaos_sword.py -> chaos_chainsword.glb (mesmo referencial). swordGltf: Chainsword (tools/blender/export_chainsword.py -> public/models/chainsword.glb), no referencial do osso marine_chainsword
+// Chainsword: o DoW segura na mão esquerda; aqui é espelhada para a mão direita (ver SWORD_REST abaixo)
+// referencial do osso da espada no repouso (espaço do modelo; osso marine_chainsword do sm_*.glb): a malha dos dois chainsword.glb está nele
+const SWORD_REST = new THREE.Matrix4().fromArray([0.996808, 0.068438, 0.041116, 0.0, 0.041116, -0.881481, 0.470425, 0.0, 0.068438, -0.467233, -0.881481, 0.0, -0.605155, 0.96365, 0.355083, 1.0]);
+export const MELEE_CLIPS = ['marine:melee_1', 'marine:melee_2', 'marine:melee_3', 'marine:melee_block', 'marine:melee_damage_l', 'marine:melee_damage_r',
+  'sergeant:melee_1', 'sergeant:melee_2', 'sergeant:melee_3', 'sergeant:melee_block', 'sergeant:melee_damage_l', 'sergeant:melee_damage_r', 'assault:melee_1'];
 
 // Textura do space marine é vermelha (arquivo original, = Blood Angels): cada capítulo leal recolore só os tons vermelhos
 // da armadura (dourado, pele e verde ficam). tint = { h: matiz em graus, s: x saturação, v: x brilho }.
@@ -49,13 +57,22 @@ export async function loadMarines(keys) {
   await Promise.all(all.map(async (k) => {
     cache[k] = await loader.loadAsync(`${import.meta.env.BASE_URL}models/${k}.glb`);
   }));
-  const raw = await (await fetch(`${import.meta.env.BASE_URL}anims/dow_marine.json`)).json();
-  clips = {};
-  for (const [name, c] of Object.entries(raw)) {
-    const bones = {};
-    for (const [bn, arr] of Object.entries(c.bones)) bones[bn] = arr.map((q) => new THREE.Quaternion(q[0], q[1], q[2], q[3]));
-    clips[name] = { frames: c.frames, duration: c.duration, bones, root: c.root.map((r) => new THREE.Vector3(r[0], r[1], r[2])) };
-  }
+  const parse = (raw) => {
+    const out = {};
+    for (const [name, c] of Object.entries(raw)) {
+      const bones = {};
+      for (const [bn, arr] of Object.entries(c.bones)) bones[bn] = arr.map((q) => new THREE.Quaternion(q[0], q[1], q[2], q[3]));
+      out[name] = { frames: c.frames, duration: c.duration, bones, root: c.root.map((r) => new THREE.Vector3(r[0], r[1], r[2])) };
+    }
+    return out;
+  };
+  const [raw, rawMelee] = await Promise.all([
+    fetch(`${import.meta.env.BASE_URL}anims/dow_marine.json`).then((r) => r.json()),
+    fetch(`${import.meta.env.BASE_URL}anims/dow_melee.json`).then((r) => r.json()),
+  ]);
+  clips = parse(raw);
+  meleeClips = parse(rawMelee);
+  [swordGltf, chaosSwordGltf] = await Promise.all(['chainsword', 'chaos_chainsword'].map((n) => loader.loadAsync(`${import.meta.env.BASE_URL}models/${n}.glb`)));
 }
 
 // Materiais estilo PS1 mantendo a textura pintada (filtro Nearest) e a cor.
@@ -88,7 +105,7 @@ function getFlashTex() {
   return flashTex;
 }
 
-const _a = new THREE.Quaternion(), _b = new THREE.Quaternion(), _pw = new THREE.Quaternion();
+const _a = new THREE.Quaternion(), _b = new THREE.Quaternion(), _c = new THREE.Quaternion(), _pw = new THREE.Quaternion(), _v3b = new THREE.Vector3();
 const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _qi = new THREE.Quaternion(), _qt = new THREE.Quaternion();
 const UP_LOCAL = new THREE.Vector3(0.085, -0.518, -0.851); // tools/dow/probe_gunframe.mjs
 const _gx = new THREE.Vector3(), _gy = new THREE.Vector3(), _gz = new THREE.Vector3();
@@ -147,7 +164,7 @@ export const HIT_DEFS = [
 
 // Cria um marine animado. Pés em y = 0, olhando para +Z.
 // loadout (opcional, só marines leais): customização de peças/cores/brasão, ver src/custom.js. Mude depois com marine.setLoadout(lo).
-export function createMarine(key, tint = null, loadout = null) {
+export function createMarine(key, tint = null, loadout = null, weapon = 'bolter') {
   const root = new THREE.Group();
   const model = cloneSkinned(cache[key].scene);
   psxify(model, tint);
@@ -216,6 +233,38 @@ export function createMarine(key, tint = null, loadout = null) {
     handBone.add(flash);
   }
 
+  // --- Chainsword: malha rígida presa à mão esquerda; weapon 'chainsword' esconde o bolter e usa as poses de corpo a corpo ---
+  const sword = (key.startsWith('chaos_') ? chaosSwordGltf : swordGltf).scene.clone(true);   // marines do Caos usam a chaos_chain_sword
+  sword.traverse((o) => {
+    if (!o.isMesh) return;
+    const map = o.material.map; if (map) { map.magFilter = map.minFilter = THREE.NearestFilter; map.generateMipmaps = false; map.needsUpdate = true; }
+    o.material = psxMaterial({ color: o.material.color.clone(), map });
+    o.frustumCulled = false;
+  });
+  // O DoW segura a espada na mão esquerda; aqui ela vai na DIREITA e os clipes de melee são espelhados (bake_melee.py, MIRROR).
+  // A pose de repouso da espada (SWORD_REST, espaço do modelo) é a mesma em todos os rigs: os braços têm a mesma geometria, mas os EIXOS dos ossos da
+  // mão diferem entre o rig leal e o do Caos, então não dá para montar "mão + offset": reflete-se a pose de repouso no plano YZ e escreve-se no referencial da mão direita.
+  const rHand = model.getObjectByName('bip01_r_hand');
+  if (rHand) {
+    model.updateMatrixWorld(true);
+    const relR = model.matrixWorld.clone().invert().multiply(rHand.matrixWorld);
+    sword.matrixAutoUpdate = false;
+    sword.matrix.copy(relR).invert().multiply(new THREE.Matrix4().makeScale(-1, 1, 1)).multiply(SWORD_REST);
+    rHand.add(sword);
+  }
+  let gun = weapon;
+  // stW: 0 = postura do bolter, 1 = postura da espada. A troca é gradual (STANCE_TIME); as malhas trocam no meio dela. instant = sem transição (criação do marine)
+  const STANCE_TIME = 0.5, STANCE_FAST = 0.2;   // fast: saque rápido (tecla V)
+  let stanceT = STANCE_TIME;
+  function setWeapon(w, instant = false, fast = false) {
+    gun = w; stanceT = fast ? STANCE_FAST : STANCE_TIME;
+    if (w !== 'chainsword') s.melee = null;
+    s.shooting = false; s.fire = 0;
+    if (instant) s.stW = w === 'chainsword' ? 1 : 0;
+    syncWeaponMeshes();
+  }
+  function syncWeaponMeshes() { sword.visible = s.stW > 0.5; if (gunMesh) gunMesh.visible = s.stW <= 0.5; }
+
   // Eixo da elevação da mira = eixo lateral do modelo (X). O corpo já encara a direção da câmera, então X é o eixo lateral da
   // câmera: elevar o tronco em torno dele é um "assentir" puro, sem inclinar para os lados na tela. (Usar o eixo do próprio
   // peito não serve: na pose de disparo o peito fica torcido ~40° em relação à mira e a elevação virava inclinação lateral.)
@@ -238,14 +287,17 @@ export function createMarine(key, tint = null, loadout = null) {
 
   // idle_1 = idle de pé do DoW com o bolter junto ao peito (aim_idle é overlay de mira: braços abertos e raiz girando 360°)
   // run_3: tronco menos curvado (~30°) e mão esquerda sempre no bolter; run_1 chega a 50° e 20° de lado
-  const IDLE = clips.idle_1, RUN = clips.run_3, FIRE = clips.fire;
+  const IDLE_B = clips.idle_1, RUN_B = clips.run_3, FIRE = clips.fire;
+  // com a Chainsword: postura e corrida de corpo a corpo do DoW (melee_idle_1 / melee_run)
+  const IDLE_M = meleeClips['marine:melee_idle_1'], RUN_M = meleeClips['marine:melee_run'];
+  const MELEE_IN = 0.12, MELEE_OUT = 0.2; // s: entrada e saída do golpe por cima da postura/corrida
   const FIRE_RATE = 3.2; // velocidade da animação de disparo: 1 = original do DoW (1,75 tiros/s); 3.2 = ~5,6 tiros/s
   const RUN_REF = 4.2; // velocidade (m/s) em que o ciclo toca em tempo real; maior = passada mais longa (1 ciclo = 2 passos = RUN_REF * 0,63 s de chão)
   // reação ao dano (flinch): clipe 'damage' do DoW só no tronco/braços/cabeça, por cima de idle/corrida/tiro
   // morte: um dos clipes 'die_N' do DoW assume o corpo todo (pernas e raiz inclusive) e fica no último quadro
   const HURT = clips.damage, DIES = [clips.die_1, clips.die_2, clips.die_3, clips.die_4];
   const HURT_RATE = 1.3, HURT_FADE = 0.3, HURT_AMT = 0.3; // velocidade do flinch; fração final em que ele se desfaz; intensidade (1 = clipe inteiro do DoW)
-  const s = { hurt: 1, adsW: 0, die: null, diePh: 0, aimW: 0, aimYaw: 0, aimPitch: 0, legYaw: 0, dir: 1, idle: 0, run: 0, runW: 0, fire: 0, fireW: 0, shooting: false, flashT: 0, flashPending: false };
+  const s = { stW: 0, idleM: 0, runM: 0, melee: null, hurt: 1, adsW: 0, die: null, diePh: 0, aimW: 0, aimYaw: 0, aimPitch: 0, legYaw: 0, dir: 1, idle: 0, run: 0, runW: 0, fire: 0, fireW: 0, shooting: false, flashT: 0, flashPending: false };
 
   // morto: pose do clipe de morte no corpo todo; a raiz acompanha o quadril do clipe
   function updateDead(dt, st) {
@@ -289,11 +341,26 @@ export function createMarine(key, tint = null, loadout = null) {
   }
   function update(dt, st) {
     if (s.die) return updateDead(dt, st);
+    const target = gun === 'chainsword' ? 1 : 0;
+    s.stW += Math.max(-dt / stanceT, Math.min(dt / stanceT, target - s.stW));   // sobe/desce linearmente até o alvo
+    syncWeaponMeshes();
+    const stSm = smooth(s.stW);   // peso suavizado da postura de espada
+    const mel = gun === 'chainsword' || s.stW > 0.3;   // sacando/guardando: sem tiro, mira nem recarga
+    const IDLE = IDLE_B, RUN = RUN_B;
+    if (mel && (st.firing || st.ads || st.reload >= 0 || st.aimPoint)) st = { ...st, firing: false, ads: false, reload: -1, aimPoint: null };   // sem tiro, mira nem recarga com a espada
+    // golpe: clipe de corpo a corpo por cima do corpo todo (pernas inclusive), com entrada/saída suaves
+    let meleeW = 0, mc = null, mph = 0;
+    if (s.melee) {
+      mc = s.melee.clip; s.melee.t += dt * s.melee.rate;
+      const left = mc.duration - s.melee.t;
+      if (left <= 0) s.melee = null;
+      else { mph = s.melee.t / mc.duration; meleeW = smooth(Math.max(0, Math.min(1, s.melee.t / MELEE_IN, left / MELEE_OUT))); }
+    }
     if (s.hurt < 1) s.hurt = Math.min(1, s.hurt + (dt * HURT_RATE) / HURT.duration);
     s.adsW += ((st.ads ? 1 : 0) - s.adsW) * Math.min(1, dt * 14);   // mirando com botão direito: sem flinch
     const hurtW = s.hurt < 1 ? Math.min(1, (1 - s.hurt) / HURT_FADE) * HURT_AMT * (1 - s.adsW) : 0;
     const cycle = (clip, ph, rate) => (ph + (dt * rate) / clip.duration) % 1;
-    s.idle = cycle(IDLE, s.idle, 1);
+    s.idle = cycle(IDLE, s.idle, 1); s.idleM = cycle(IDLE_M, s.idleM, 1);
     // peso da corrida: 0 parado -> 1 a partir de ~1.2 m/s; no ar mantém a pose de passada
     const runT = st.grounded ? smooth(Math.min(st.speed / 1.2, 1)) : 1;
     s.runW += (runT - s.runW) * Math.min(1, dt * 14);
@@ -308,8 +375,9 @@ export function createMarine(key, tint = null, loadout = null) {
     if (st.grounded && st.speed > 0.05) {
       const rate = Math.min(st.speed / RUN_REF, 1.8) * (s.dir < 0 ? 0.85 : 1) * s.dir;
       s.run = (((s.run + (dt * rate) / RUN.duration) % 1) + 1) % 1;
+      s.runM = (((s.runM + (dt * rate) / RUN_M.duration) % 1) + 1) % 1;
     }
-    else if (!st.grounded) s.run += (0.3 - s.run) * Math.min(1, dt * 8);
+    else if (!st.grounded) { s.run += (0.3 - s.run) * Math.min(1, dt * 8); s.runM += (0.3 - s.runM) * Math.min(1, dt * 8); }
 
     // disparo: um tiro = clipe 'fire' inteiro; segurando o botão encadeia tiros
     if (!s.shooting && st.firing) { s.shooting = true; s.fire = 0; s.flashPending = true; if (st.onShot) st.onShot(); }
@@ -361,8 +429,16 @@ export function createMarine(key, tint = null, loadout = null) {
     for (const e of rig) {
       if (!sampleBone(IDLE, e.name, s.idle, _a)) _a.identity();
       if (s.runW > 0.001 && sampleBone(RUN, e.name, s.run, _b)) _a.slerp(_b, s.runW);
+      if (stSm > 0.001) {   // postura de espada (clipes de melee: osso omitido = identidade) por cima da postura do bolter
+        if (!sampleBone(IDLE_M, e.name, s.idleM, _c)) _c.identity();
+        if (s.runW > 0.001 && sampleBone(RUN_M, e.name, s.runM, _b)) _c.slerp(_b, s.runW);
+        _a.slerp(_c, stSm);
+      }
       if (!e.lower && s.fireW > 0.001 && sampleBone(FIRE, e.name, s.shooting ? Math.min(s.fire, 1) : 0, _b)) _a.slerp(_b, s.fireW);
       if (hurtW > 0.001 && !e.lower && sampleBone(HURT, e.name, s.hurt, _b)) _a.slerp(_b, hurtW);
+      // golpe: do quadril para cima sempre; pelve e pernas só quando parado (passada original do clipe), e em movimento seguem a corrida/direção
+      const mw = e.lower ? meleeW * (1 - s.runW) : meleeW;
+      if (mw > 0.001) { if (!sampleBone(mc, e.name, mph, _b)) _b.identity(); _a.slerp(_b, mw); }
       // mundo = delta * repouso; local = mundo_pai^-1 * mundo
       // strafe/ré: gira pelve e pernas (e parte da coluna) em torno do eixo vertical; o modelo é espelhado em X, daí o sinal
       const tw = TWIST_LEG.test(e.name) ? 1 : (TWIST[e.name] || 0);
@@ -391,6 +467,12 @@ export function createMarine(key, tint = null, loadout = null) {
     if (hips) {
       sampleRoot(IDLE, s.idle, _v);
       if (s.runW > 0.001) { sampleRoot(RUN, s.run, _v2); _v.lerp(_v2, s.runW); }
+      if (stSm > 0.001) {
+        sampleRoot(IDLE_M, s.idleM, _v3b);
+        if (s.runW > 0.001) { sampleRoot(RUN_M, s.runM, _v2); _v3b.lerp(_v2, s.runW); }
+        _v.lerp(_v3b, stSm);
+      }
+      if (meleeW * (1 - s.runW) > 0.001) { sampleRoot(mc, mph, _v2); _v.lerp(_v2, meleeW * (1 - s.runW)); }   // golpe parado: o quadril acompanha o clipe
       hips.bone.position.copy(hips.restPos).add(_v);
     }
     }
@@ -416,6 +498,7 @@ export function createMarine(key, tint = null, loadout = null) {
     shadow.scale.setScalar(1 - Math.min((root.position.y - st.groundY) / 5, 0.6));
   }
 
+  setWeapon(weapon, true);
   return {
     root, shadow, update,
     // setLoadout(lo) { applyLoadout(model, lo); },   // customizador desativado
@@ -430,9 +513,20 @@ export function createMarine(key, tint = null, loadout = null) {
       return out;
     },
     get dead() { return !!s.die; },
+    // Chainsword: setWeapon('chainsword'|'bolter'); melee('marine:melee_1', rate) toca um golpe (ver MELEE_CLIPS); meleeing = golpe em andamento
+    setWeapon: (w, fast = false) => setWeapon(w, false, fast),
+    get weapon() { return gun; },
+    melee(clipKey = 'marine:melee_1', rate = 1.4) {
+      const clip = meleeClips[clipKey];
+      if (!clip || s.die || gun !== 'chainsword' || s.stW < 0.85) return false;   // ainda sacando a espada: espera
+      s.melee = { clip, t: 0, rate }; return true;
+    },
+    get meleeing() { return !!s.melee; },
+    get meleePhase() { return s.melee ? s.melee.t / s.melee.clip.duration : -1; },   // progresso (0..1) do golpe em andamento, -1 sem golpe
+    get sword() { return sword; },
     // levou um tiro: reinicia o flinch (só se o anterior já passou do pico, para rajadas não travarem o corpo)
     hit() { if (!s.die && s.hurt > 0.35) s.hurt = 0; },
-    die() { if (!s.die) { s.die = DIES[Math.floor(Math.random() * DIES.length)]; s.diePh = 0; s.hurt = 1; } },
+    die() { if (!s.die) { s.melee = null; s.die = DIES[Math.floor(Math.random() * DIES.length)]; s.diePh = 0; s.hurt = 1; } },
     revive() { s.die = null; s.hurt = 1; },
   };
 }

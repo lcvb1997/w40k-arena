@@ -2,7 +2,7 @@
 let ctx = null;
 const buffers = {};
 const BASE = import.meta.env.BASE_URL;   // './' no build (funciona em qualquer subpasta, ex.: GitHub Pages); '/' no dev
-const NAMES = ['bolter_1', 'bolter_2', 'bolter_3', 'bolter_tail_1', 'bolter_tail_2', 'bolter_tail_3', 'reload', ...Array.from({ length: 6 }, (_, i) => `hit_flesh_${i + 1}`), ...Array.from({ length: 6 }, (_, i) => `hit_armor_${i + 1}`), ...Array.from({ length: 8 }, (_, i) => `step_${i + 1}`)];
+const NAMES = ['bolter_1', 'bolter_2', 'bolter_3', 'bolter_tail_1', 'bolter_tail_2', 'bolter_tail_3', 'reload', 'bolter_draw', ...Array.from({ length: 4 }, (_, i) => `chaos_bolter_${i + 1}`), ...Array.from({ length: 4 }, (_, i) => `chaos_bolter_tail_${i + 1}`), ...Array.from({ length: 6 }, (_, i) => `hit_flesh_${i + 1}`), ...Array.from({ length: 6 }, (_, i) => `hit_armor_${i + 1}`), ...Array.from({ length: 8 }, (_, i) => `step_${i + 1}`)];
 
 // Deve ser chamado a partir de um gesto do usuário (clique em "Entrar na batalha").
 export function initAudio() {
@@ -13,10 +13,10 @@ export function initAudio() {
   }
 }
 
-function play(name, { gain = 1, rate = 1 } = {}) {
-  if (!ctx || !buffers[name]) return;
+function play(name, { gain = 1, rate = 1 } = {}, buf = null) {
+  if (!ctx || (!buf && !buffers[name])) return;
   const src = ctx.createBufferSource();
-  src.buffer = buffers[name];
+  src.buffer = buf || buffers[name];
   src.playbackRate.value = rate;
   const g = ctx.createGain(); g.gain.value = gain;
   src.connect(g).connect(ctx.destination);
@@ -29,7 +29,10 @@ let last = -1;
 let cur = null;      // tiro anterior ainda soando: {src, g}
 let tailTimer = 0;
 let tailCur = null;  // estampido tocando agora   // estampido agendado para depois do último tiro
-export function playShot() {
+// chaos = bolter do Caos (tools/dow/export_chaos_bolter.py: chaos_bolter_1..4 + estampidos); senão o dos Space Marines (bolter_1..3)
+const bolterSet = (chaos) => (chaos ? { pre: 'chaos_bolter', n: 4 } : { pre: 'bolter', n: 3 });
+export function playShot(chaos = false) {
+  const B = bolterSet(chaos);
   // Cada tiro é só o 1º estampido seco do bolter. O estampido final (decaimento) só toca se nenhum outro
   // tiro vier logo depois: tiro único = tiro + estampido; rajada = tiros secos e o estampido no último.
   clearTimeout(tailTimer);
@@ -44,15 +47,15 @@ export function playShot() {
     cur.g.gain.linearRampToValueAtTime(0, t + 0.05);
     cur.src.stop(t + 0.06);
   }
-  let i; do { i = 1 + Math.floor(Math.random() * 3); } while (i === last); last = i; // não repete a mesma variação
+  let i; do { i = 1 + Math.floor(Math.random() * B.n); } while (i === last); last = i; // não repete a mesma variação
   const rate = 0.97 + Math.random() * 0.06;
-  const src = play(`bolter_${i}`, { gain: 0.8, rate });
+  const src = play(`${B.pre}_${i}`, { gain: 0.8, rate });
   if (!src) return;
   cur = { src, g: src._g };
   src.onended = () => { if (cur && cur.src === src) cur = null; };
   // o estampido entra ainda durante o tiro (sobreposição ~0,15 s com fade-in) para os dois soarem como um só som
   tailTimer = setTimeout(() => {
-    const t = play(`bolter_tail_${i}`, { gain: 0, rate });
+    const t = play(`${B.pre}_tail_${i}`, { gain: 0, rate });
     if (!t || !ctx) return;
     tailCur = { src: t, g: t._g }; t.onended = () => { if (tailCur && tailCur.src === t) tailCur = null; };
     const n = ctx.currentTime;
@@ -61,9 +64,9 @@ export function playShot() {
 }
 // Tiro de outro atirador (bots), leve para dezenas de tiros por segundo: só o disparo seco, volume e pan pela posição, limite de vozes.
 let activeOther = 0;
-export function playShotAt(dist, pan = 0) {
+export function playShotAt(dist, pan = 0, chaos = false) {
   if (!ctx || dist > 70 || activeOther >= 12) return;
-  const name = `bolter_${1 + Math.floor(Math.random() * 3)}`;
+  const B = bolterSet(chaos), name = `${B.pre}_${1 + Math.floor(Math.random() * B.n)}`;
   if (!buffers[name]) return;
   const src = ctx.createBufferSource(); src.buffer = buffers[name];
   src.playbackRate.value = 0.95 + Math.random() * 0.1;
@@ -104,7 +107,66 @@ export function playKill(head = false) {
   tone(head ? 2600 : 1900, head ? 1500 : 1100, 0.14, 'triangle', 0.5);
   tone(150, 55, 0.12, 'sine', 0.7);
 }
+// ---- Chainsword (tools/dow/export_chainsword.py -> public/audio/chainsword/*.wav): motor em laço + acerto no alvo ----
+// loyal = Space Marines (6 idle, 8 hit); chaos = Chaos (5 idle, 5 hit). Carrega sob demanda, na primeira vez que a espada é sacada.
+const CS_COUNT = { loyal: { idle: 6, hit: 8 }, chaos: { idle: 5, hit: 5 } };
+const csBufs = {}, csLoading = {};
+function csLoad(side) {
+  if (!csLoading[side]) csLoading[side] = Promise.all(['idle', 'hit'].flatMap((k) => Array.from({ length: CS_COUNT[side][k] }, (_, i) => {
+    const n = `${side}_${k}_${i + 1}`;
+    return fetch(`${BASE}audio/chainsword/${n}.wav`).then((r) => r.arrayBuffer()).then((b) => ctx.decodeAudioData(b)).then((buf) => { csBufs[n] = buf; }).catch(() => {});
+  })));
+  return csLoading[side];
+}
+const CS_IDLE_GAIN = 0.36, CS_REV_GAIN = 0.55, CS_XFADE = 0.15;
+let cs = null;   // { side, master, timer, next, last, srcs }
+export function chainswordOn(side) {
+  if (!ctx || (cs && cs.side === side)) return;
+  chainswordOff();
+  const master = ctx.createGain(); master.gain.value = 0; master.connect(ctx.destination);
+  cs = { side, master, timer: 0, next: 0, last: -1, srcs: new Set(), rev: false };
+  const me = cs;
+  csLoad(side).then(() => {
+    if (cs !== me) return;
+    me.next = ctx.currentTime + 0.02;
+    master.gain.setTargetAtTime(CS_IDLE_GAIN, ctx.currentTime, 0.08);
+    const tick = () => {   // agenda o próximo trecho de motor (emendado com um pequeno cruzamento) sempre com ~1 s de folga
+      while (me.next < ctx.currentTime + 1) {
+        let i; do { i = 1 + Math.floor(Math.random() * CS_COUNT[side].idle); } while (i === me.last && CS_COUNT[side].idle > 1);
+        const buf = csBufs[`${side}_idle_${i}`]; if (!buf) break;
+        me.last = i;
+        const src = ctx.createBufferSource(); src.buffer = buf;
+        const g = ctx.createGain(), t0 = me.next, t1 = t0 + buf.duration;
+        g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(1, t0 + CS_XFADE); g.gain.setValueAtTime(1, t1 - CS_XFADE); g.gain.linearRampToValueAtTime(0, t1);
+        src.connect(g).connect(master); src.start(t0); me.srcs.add(src); src.onended = () => me.srcs.delete(src);
+        me.next = t1 - CS_XFADE;
+      }
+    };
+    tick(); me.timer = setInterval(tick, 250);
+  });
+}
+export function chainswordOff() {
+  if (!cs) return;
+  const me = cs; cs = null; clearInterval(me.timer);
+  me.master.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
+  setTimeout(() => { for (const src of me.srcs) { try { src.stop(); } catch {} } me.master.disconnect(); }, 400);
+}
+export function chainswordRev(on) {   // golpeando: motor mais alto
+  if (!cs || cs.rev === on) return;
+  cs.rev = on; cs.master.gain.setTargetAtTime(on ? CS_REV_GAIN : CS_IDLE_GAIN, ctx.currentTime, on ? 0.04 : 0.25);
+}
+let lastCsHit = -1, csHitSrc = null;
+export function playChainswordHit(side, dist = 0) {
+  if (!ctx) return;
+  const n = CS_COUNT[side].hit; let i; do { i = 1 + Math.floor(Math.random() * n); } while (i === lastCsHit && n > 1); lastCsHit = i;
+  const buf = csBufs[`${side}_hit_${i}`]; if (!buf) return;
+  if (csHitSrc) { try { csHitSrc._g.gain.setTargetAtTime(0, ctx.currentTime, 0.04); } catch {} }   // um acerto novo abafa o anterior
+  csHitSrc = play(`${side}_hit_${i}`, { gain: 0, rate: 0.97 + Math.random() * 0.06 }, buf);
+  if (csHitSrc) csHitSrc._g.gain.value = (side === 'chaos' ? 0.3 : 0.85) * Math.max(0.3, 1 / (1 + dist / 12));   // hits do Caos mais baixos
+}
 export function playReload() { return play('reload', { gain: 0.9 }); }
+// Sacar o bolter (tecla 1): o engatilhar do fim da recarga (reload.wav, 2,34 s em diante), cortado em bolter_draw.wav
+export function playBolterDraw() { return play('bolter_draw', { gain: 0.8 }); }
 
 let lastStep = -1;
 // Passo do marine (DoW, piso duro). `vol` 0..1 (andando < correndo).

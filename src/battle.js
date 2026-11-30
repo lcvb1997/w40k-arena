@@ -305,7 +305,7 @@ class Bot {
       speed, moveRel, grounded: true, groundY: 0, firing, ads: false, aimPoint: this.target ? this.aim : null,
       reload: this.reloadT > 0 ? 1 - this.reloadT / RELOAD : -1,
       onShot: () => {
-        const dx = this.pos.x - cam.x, dz = this.pos.z - cam.z, dd = Math.hypot(dx, dz) || 1; playShotAt(dd, (dx * b.camRX + dz * b.camRZ) / dd);
+        const dx = this.pos.x - cam.x, dz = this.pos.z - cam.z, dd = Math.hypot(dx, dz) || 1; playShotAt(dd, (dx * b.camRX + dz * b.camRZ) / dd, this.team === 'chaos');
         if (--this.ammo <= 0) { this.firing = false; if (this.reloadT <= 0) this.reloadT = RELOAD; }
       },
       onMuzzle: (origin) => {

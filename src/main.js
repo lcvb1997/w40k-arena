@@ -13,7 +13,7 @@ import { Battle, GOAL, TEAM_NAME } from './battle.js';
 import { NameTags } from './nametags.js';
 import { Net } from './net.js';
 import { RemotePlayers, SEND_HZ } from './remote.js';
-import { initAudio, playHit, playKill, playShot, playReload, playStep, playJump, playLand, playVoice, playVoiceAt, voiceBusy, playMusic, stopMusic } from './audio.js';
+import { initAudio, playHit, playKill, playShot, playReload, playStep, playJump, playLand, playVoice, playVoiceAt, voiceBusy, playMusic, stopMusic, chainswordOn, chainswordOff, chainswordRev, playChainswordHit, playBolterDraw } from './audio.js';
 
 const RES_H = 720; // altura interna (antes 288 = pixelado demais)
 
@@ -180,7 +180,8 @@ function startPlay() {
 function beginMatch() {
   remotes.clear();
   ammo = MAG; reloadT = 0;
-  battle.start(teamOf(), username, !mp);   // single player: 5 x 5 com bots (você + 4 aliados contra 5 inimigos)
+  weapon = 'bolter'; strike = null; swing = 0;
+  battle.start(teamOf(), username, !mp && !NO_BOTS);   // single player: 5 x 5 com bots (você + 4 aliados contra 5 inimigos); ?bots=0 = sem bots
   tags.clear(); $('feed').textContent = '';
   cam.yaw = battle.spawnYaw; cam.pitch = 0.22;   // olha para a praça (o Imperium nasce ao sul, o Chaos ao norte)
   battle.mpId = mp ? net.id : null;
@@ -283,6 +284,9 @@ let jumpPressed = false;
 window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyQ' && !e.repeat && state === 'play') wheelSet(true);
   if (e.code === 'KeyR' && !e.repeat && state === 'play') startReload();
+  if (e.code === 'KeyV' && !e.repeat) startQuickMelee();   // V = saca a espada, golpeia e guarda
+  if ((e.code === 'Digit1' || e.code === 'Numpad1') && !e.repeat) setWeapon('bolter');       // 1 = bolter
+  if ((e.code === 'Digit2' || e.code === 'Numpad2') && !e.repeat) setWeapon('chainsword');   // 2 = Chainsword
   if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) jumpPressed = true; }
   if (e.code === 'Tab') { e.preventDefault(); if (state === 'play') boardSet(true); }   // Tab segurado: placar KDA
   keys.add(e.code);
@@ -307,23 +311,73 @@ function boardDraw() {
   $('board').firstChild.innerHTML = table('loyal', 'a') + table('chaos', 'b');
 }
 let firing = false;
+// ---------- Armas: 1 = bolter, 2 = Chainsword (corpo a corpo, botão esquerdo; segurar encadeia melee_1 -> 2) ----------
+const NO_BOTS = new URLSearchParams(location.search).get('bots') === '0';   // ?bots=0: partida sem bots (só você e o boneco de treino)
+const MELEE_DAMAGE = 34, MELEE_RANGE = 2.6, MELEE_ARC = Math.PI * 0.4, MELEE_RATE = 1.5;   // 34 de dano: 3 golpes derrubam os 100 de vida do boneco (o bolter faz 10 por tiro nele)
+const MELEE_SWINGS = [['marine:melee_1', 0.2], ['marine:melee_2', 0.41]];   // melee_3 fica de fora   // [clipe, fase do clipe em que a lâmina acerta]
+let weapon = 'bolter', swing = 0, strike = null, swingEnd = 0;
+const bolterFiring = () => weapon === 'bolter' && firing && reloadT <= 0 && ammo > 0 ;
+let quick = false, wantSwing = false;   // V: saca a espada, golpeia e guarda de volta (quick = sacou pelo V; wantSwing = golpe pendente até a espada estar pronta)
+function setWeapon(w, fast = false) {
+  quick = false; wantSwing = false;   // troca manual (1/2) cancela o melee rápido
+  if (w === weapon || state !== 'play' || battle.playerDead || !marine) return;
+  weapon = w; firing = false; strike = null; swing = 0;
+  if (w !== 'bolter') cam.zoomWant = 0;   // trocou para a espada com o botão direito apertado: solta o zoom
+  if (w !== 'bolter') { stopReload(); reloadT = 0; }
+  marine.setWeapon(w, fast);
+  if (w === 'bolter') setTimeout(() => { if (weapon === 'bolter' && state === 'play') playBolterDraw(); }, 250);   // engatilha quando o bolter volta à mão (a troca de postura leva 0,5 s)
+}
+function meleeHit() {   // a lâmina acerta: tudo à frente da mira (cone de ~72°) até MELEE_RANGE leva MELEE_DAMAGE
+  const fx = -Math.sin(cam.yaw), fz = -Math.cos(cam.yaw), P = player.pos;
+  const reach = (x, z) => { const dx = x - P.x, dz = z - P.z, d = Math.hypot(dx, dz); return d <= MELEE_RANGE && (d < 0.6 || (dx * fx + dz * fz) / d > Math.cos(MELEE_ARC)) ? d : -1; };
+  const dd = dummy.alive ? reach(dummy.pivot.position.x, dummy.pivot.position.z) : -1;
+  if (dd >= 0) { dummy.damage(MELEE_DAMAGE); if (!dummy.alive && projectiles.onKill) projectiles.onKill(dummy); }
+  for (const u of battle.units) {
+    if (!u.alive || u.isPlayer || u.team === (battle.playerTeam || 'player')) continue;
+    const d = reach(u.pos.x, u.pos.z); if (d < 0) continue;
+    projectiles.lastHead = false;
+    u.damage(MELEE_DAMAGE, battle.playerTeam || 'player', battle.playerUnit);
+  }
+}
+const csSide = () => (CHAPTERS[chapterKey].side === 'loyalist' ? 'loyal' : 'chaos');   // sons da espada: Space Marines ou Caos
+function startQuickMelee() {   // V: saca a Chainsword (rápido), dá um golpe e volta para o bolter
+  if (state !== 'play' || battle.playerDead || !marine) return;
+  if (weapon === 'bolter') { setWeapon('chainsword', true); quick = true; }
+  wantSwing = true;
+}
+function meleeTick() {
+  const csWant = weapon === 'chainsword' && state === 'play' && !battle.playerDead && !!marine;   // motor ligado só com a espada na mão, em jogo e vivo
+  if (csWant) { chainswordOn(csSide()); chainswordRev(marine.meleeing); } else chainswordOff();
+  if (weapon !== 'chainsword' || state !== 'play' || battle.playerDead || !marine) { strike = null; return; }
+  const now = performance.now() / 1000;
+  if ((wantSwing || (firing && document.pointerLockElement === canvas)) && !marine.meleeing) {
+    if (now - swingEnd > 1.2) swing = 0;   // parou de golpear: o combo recomeça no melee_1
+    const [clip, ph] = MELEE_SWINGS[swing];
+    if (marine.melee(clip, MELEE_RATE)) { wantSwing = false; swing = (swing + 1) % MELEE_SWINGS.length; strike = { ph, done: false }; playChainswordHit(csSide(), 0); }   // som de golpe: toca ao apertar o mouse 1 (começo de cada golpe)
+  }
+  if (strike && marine.meleeing && !strike.done && marine.meleePhase >= strike.ph) { strike.done = true; meleeHit(); }
+  if (marine.meleeing) swingEnd = now; else strike = null;
+  if (quick && !wantSwing && !marine.meleeing && !firing) setWeapon('bolter', true);   // golpe do V terminou: guarda a espada (segurando o mouse 1 ela continua na mão)
+}
 // ---------- Munição ----------
 const MAG = 30, RELOAD_TIME = 2.4; // 30 balas por pente; reserva infinita (por enquanto)
 let ammo = MAG, reloadT = 0, reloadSrc = null;
 function stopReload() { try { reloadSrc && reloadSrc.stop(); } catch {} reloadSrc = null; }
 function startReload() {
-  if (reloadT > 0 || ammo >= MAG || battle.playerDead) return;
+  if (weapon !== 'bolter' || reloadT > 0 || ammo >= MAG || battle.playerDead) return;
   reloadT = RELOAD_TIME; reloadSrc = playReload();
 }
-function onShot() { ammo--; playShot(); if (ammo <= 0) startReload(); }
+function onShot() { ammo--; playShot(CHAPTERS[chapterKey].side !== 'loyalist'); if (ammo <= 0) startReload(); }
 function updateAmmoHud() {
-  $('ammoN').textContent = ammo;
-  $('ammo').classList.toggle('empty', ammo <= 8);
+  const sw = weapon === 'chainsword';
+  $('ammoN').textContent = sw ? 'MELEE' : ammo;
+  $('ammo').classList.toggle('melee', sw);
+  $('ammo').classList.toggle('empty', !sw && ammo <= 8);
   $('ammo').classList.toggle('reloading', reloadT > 0);
-  $('ammoMsg').textContent = reloadT > 0 ? 'reloading' : ammo <= 8 ? 'R to reload' : '';
+  $('ammoMsg').textContent = sw ? '1 · bolter' : reloadT > 0 ? 'reloading' : ammo <= 8 ? 'R to reload' : '2 · chainsword';
 }
 document.addEventListener('contextmenu', (e) => e.preventDefault());
-document.addEventListener('mousedown', (e) => { if (e.button === 2 && state === 'play') cam.zoomWant = 1; });
+document.addEventListener('mousedown', (e) => { if (e.button === 2 && state === 'play' && weapon === 'bolter') cam.zoomWant = 1; });   // com a espada não há zoom
 document.addEventListener('mouseup', (e) => { if (e.button === 2) cam.zoomWant = 0; });
 document.addEventListener('mousedown', (e) => { if (e.button === 0 && state === 'play' && !wheel.open && document.pointerLockElement === canvas) firing = true; });
 document.addEventListener('mouseup', (e) => { if (e.button === 0) firing = false; });
@@ -348,9 +402,10 @@ function readInput() {
   const input = {
     x: k('KeyD') + k('ArrowRight') - k('KeyA') - k('ArrowLeft'),
     y: k('KeyW') + k('ArrowUp') - k('KeyS') - k('ArrowDown'),
-    sprint: keys.has('ShiftLeft') || keys.has('ShiftRight'),
+    sprint: (keys.has('ShiftLeft') || keys.has('ShiftRight')) && !(marine && marine.meleeing),   // sem correr durante o golpe de espada
     jumpPressed,
-    firing: (firing && reloadT <= 0 && ammo > 0) || cam.zoomWant > 0, // atirando ou mirando (botão direito): anda devagar, sem correr
+    firing: bolterFiring() || cam.zoomWant > 0, // atirando ou mirando (botão direito): anda devagar, sem correr
+    turn: !!(marine && marine.meleeing), // golpe de espada: encara a mira, mas sem reduzir a velocidade
     aim: true, // o corpo sempre encara a direção da mira (mouse)
   };
   jumpPressed = false;
@@ -465,7 +520,7 @@ function frame() {
     moveRel,
     grounded: player.grounded,
     groundY: player.groundY,
-    firing: state === 'play' && firing && reloadT <= 0 && ammo > 0 && !battle.playerDead,
+    firing: state === 'play' && bolterFiring() && !battle.playerDead,
     onShot,
     onStep: state === 'play' ? playStep : null,
     onMuzzle,
@@ -480,10 +535,11 @@ function frame() {
       sendT = 1 / SEND_HZ;
       const r = (v) => Math.round(v * 100) / 100, p = player.pos;
       net.send({ t: 'st', x: r(p.x), y: r(p.y), z: r(p.z), f: r(player.facing), s: r(player.speed), m: r(moveRel), g: player.grounded ? 1 : 0, gy: r(player.groundY),
-        ads: cam.zoomWant > 0 ? 1 : 0, fi: state === 'play' && firing && reloadT <= 0 && ammo > 0 && !battle.playerDead ? 1 : 0,
+        ads: cam.zoomWant > 0 ? 1 : 0, fi: state === 'play' && bolterFiring() && !battle.playerDead ? 1 : 0,
         rl: reloadT > 0 ? r(1 - reloadT / RELOAD_TIME) : -1, a: [r(_aim.x), r(_aim.y), r(_aim.z)] });
     }
   }
+  meleeTick();
   if (marine) { if (battle.playerDead && !marine.dead) marine.die(); else if (!battle.playerDead && marine.dead) marine.revive(); }   // caído: animação de morte do DoW
   battle.update(dt, camera, state === 'play');
   if (state === 'play') projectiles.update(dt);
@@ -493,7 +549,7 @@ function frame() {
   dummy.update(dt);
   if (state === 'play' && reloadT > 0) { reloadT -= dt; if (reloadT <= 0) { reloadT = 0; ammo = MAG; } }
   updateAmmoHud();
-  $('cross').classList.toggle('fire', state === 'play' && firing && reloadT <= 0 && ammo > 0);
+  $('cross').classList.toggle('fire', state === 'play' && bolterFiring());
   $('cross').classList.toggle('reload', reloadT > 0);
   $('cross').classList.toggle('ads', cam.zoomWant > 0 && state === 'play');
   if (state !== 'play') cam.zoomWant = 0;
