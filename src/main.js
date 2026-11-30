@@ -57,7 +57,7 @@ const battle = new Battle(scene, world, projectiles, player, {
     const h = document.getElementById('hit'); h.classList.add('on'); requestAnimationFrame(() => requestAnimationFrame(() => h.classList.remove('on')));
   },
   onPlayerDown: (by) => { reloadT = 0; stopReload(); say('die', ['die'], 0, true); document.getElementById('deadBy').textContent = by ? `Killed by ${by}` : ''; document.getElementById('dead').classList.add('show'); },
-  onPlayerRespawn: () => { ammo = MAG; reloadT = 0; cam.yaw = battle.spawnYaw; cam.pitch = 0.22; document.getElementById('dead').classList.remove('show'); },
+  onPlayerRespawn: () => { ammo = MAG; reloadT = 0; cam.yaw = battle.spawnYaw; cam.pitch = 0.22; document.getElementById('dead').classList.remove('show'); say('respawn', ['respawn'], 0, true); },   // fala de respawn
   onEnd: (winner, time) => endMatch(winner, time),
   onRemoteHit: (u, n) => { net.send({ t: 'hit', v: u.id, d: n, h: projectiles.lastHead ? 1 : 0 }); u.marine.hit(); },   // multiplayer: o host aplica o dano
 });
@@ -82,7 +82,7 @@ function feed(kind, name) {
 const lastSay = {};
 function say(key, cats, minGap, force = false, priority = 0) {
   const now = performance.now() / 1000;
-  if (state !== 'play' || now - (lastSay[key] ?? -99) < minGap || (!force && voiceBusy())) return;
+  if (state !== 'play' || now - (lastSay[key] ?? -99) < minGap || voiceBusy()) return;   // fala em curso nunca é cortada (force só ignora o intervalo mínimo)
   lastSay[key] = now;
   const loyal = CHAPTERS[chapterKey].side === 'loyalist';
   playVoice(...voiceWho(), cats, { priority });

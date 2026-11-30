@@ -1586,6 +1586,18 @@
     },
     {
      "file": "chaos_marines/berzerker/berzerker/respawn/1003381.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/respawn/400800.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/respawn/400910.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/respawn/400911.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/respawn/400912.mp3"
     }
    ],
    "selection": [
@@ -1690,22 +1702,6 @@
     },
     {
      "file": "chaos_marines/berzerker/berzerker/under_fire/401064.mp3"
-    }
-   ],
-   "unit_complete": [
-    {
-     "file": "chaos_marines/berzerker/berzerker/unit_complete/400800.mp3"
-    }
-   ],
-   "unloadtransport": [
-    {
-     "file": "chaos_marines/berzerker/berzerker/unloadtransport/400910.mp3"
-    },
-    {
-     "file": "chaos_marines/berzerker/berzerker/unloadtransport/400911.mp3"
-    },
-    {
-     "file": "chaos_marines/berzerker/berzerker/unloadtransport/400912.mp3"
     }
    ]
   }
@@ -3603,6 +3599,20 @@
      "file": "space_marines/tactical/move/405809.mp3"
     }
    ],
+   "respawn": [
+    {
+     "file": "space_marines/tactical/respawn/405720.mp3"
+    },
+    {
+     "file": "space_marines/tactical/respawn/405880.mp3"
+    },
+    {
+     "file": "space_marines/tactical/respawn/405881.mp3"
+    },
+    {
+     "file": "space_marines/tactical/respawn/405882.mp3"
+    }
+   ],
    "selection": [
     {
      "file": "space_marines/tactical/selection/405760.mp3"
@@ -3789,22 +3799,6 @@
     },
     {
      "file": "space_marines/tactical/under_fire/406144.mp3"
-    }
-   ],
-   "unit_complete": [
-    {
-     "file": "space_marines/tactical/unit_complete/405720.mp3"
-    }
-   ],
-   "unloadtransport": [
-    {
-     "file": "space_marines/tactical/unloadtransport/405880.mp3"
-    },
-    {
-     "file": "space_marines/tactical/unloadtransport/405881.mp3"
-    },
-    {
-     "file": "space_marines/tactical/unloadtransport/405882.mp3"
     }
    ]
   },

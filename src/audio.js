@@ -202,11 +202,11 @@ function trimmed(buf) { // corta o silêncio do começo e do fim
   return { buf, t0: Math.max(0, a / buf.sampleRate - 0.03), t1: Math.min(buf.duration, b / buf.sampleRate + 0.08) };
 }
 // Toca uma fala aleatória da categoria (uma de cada vez). Devolve a duração (s) ou 0.
-// priority: 2 = grito de combate de abate (nada o interrompe), 0 = demais falas (não cortam uma fala de prioridade maior que ainda toca).
+// Se já há uma fala tocando, a nova é descartada: a fala em curso sempre termina antes de outra começar.
 let voiceCurPri = 0;
 export async function playVoice(faction, unit, cats, { gain = 0.9, rate = 1, priority = 0 } = {}) {
   if (!ctx) return 0;
-  if (voiceCur && priority < voiceCurPri && voiceBusy()) return 0;
+  if (voiceBusy()) return 0;   // uma fala só termina quando acaba: nenhuma outra a interrompe
   const m = (await loadManifest())?.[faction]?.[unit];
   const list = [].concat(cats).flatMap((c) => m?.[c] || []);
   if (!list.length) return 0;
@@ -217,8 +217,7 @@ export async function playVoice(faction, unit, cats, { gain = 0.9, rate = 1, pri
   if (!v) {
     try { v = voiceBufs[f.file] = trimmed(await ctx.decodeAudioData(await (await fetch(`${BASE}audio/voz/${f.file}`)).arrayBuffer())); } catch { return 0; }
   }
-  if (voiceCur && priority < voiceCurPri && voiceBusy()) return 0;   // um grito de abate começou enquanto carregava este arquivo
-  if (voiceCur) { try { voiceCur.stop(); } catch {} }
+  if (voiceBusy()) return 0;   // outra fala começou enquanto carregava este arquivo: não corta, descarta
   voiceCurPri = priority;
   const src = ctx.createBufferSource(); src.buffer = v.buf;
   src.playbackRate.value = rate;

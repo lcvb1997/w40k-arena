@@ -35,7 +35,9 @@ export class Room {
     const v = this.players.get(m.v);
     if (!v || !v.inMatch || !v.alive || v.team === shooter.team) return;
     const d = Math.max(0, Math.min(MAX_DMG, +m.d || 0)); if (!d) return;
-    const now = Date.now(), from = Math.max(v.lastHit + REGEN_DELAY, v.hpAt);
+    const now = Date.now();
+    if (now < (v.protUntil || 0)) return;   // proteção de spawn
+    const from = Math.max(v.lastHit + REGEN_DELAY, v.hpAt);
     if (now > from) v.hp = Math.min(HP, v.hp + ((now - from) / 1000) * REGEN);   // regeneração desde o último dano
     v.hp -= d; v.lastHit = v.hpAt = now; v.hits.set(shooter.id, now);
     if (v.hp > 0) return v.conn.send({ t: 'hp', hp: Math.round(v.hp * 10) / 10, by: shooter.id });
@@ -47,7 +49,7 @@ export class Room {
     if (this.score[shooter.team] >= this.goal) return this.endMatch(shooter.team);
     this.later(() => {
       if (this.phase !== 'play' || !v.inMatch) return;
-      v.alive = true; v.hp = HP; v.lastHit = v.hpAt = 0;
+      v.alive = true; v.hp = HP; v.lastHit = v.hpAt = 0; v.protUntil = Date.now() + 2000;
       this.sendAll({ t: 'respawn', id: v.id });
     }, RESPAWN_MS);
   }

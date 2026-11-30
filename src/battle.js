@@ -9,7 +9,10 @@ export const GOAL = 50;
 export const BOTS_PER_SIDE = 5;   // jogadores por time no single player (o jogador conta como um deles)
 const HP = 100;
 const RESPAWN = 4;          // s para reaparecer (bots e jogador)
-const R = 0.45;             // raio de colisão dos bots
+const SPAWN_SAFE = 22;      // m: não nascer com inimigo mais perto que isso (se houver alternativa)
+const SPAWN_VIEW = 50;      // m: alcance em que um inimigo com linha de visão torna o ponto "exposto"
+const SPAWN_PROT = 2;       // s de invulnerabilidade após reaparecer
+const R = 0.45;            // raio de colisão dos bots
 const RANGE_MAX = 28;       // acima disso o bot avança; abaixo, para e atira
 const RANGE_MIN = 11;       // abaixo disso o bot recua
 const ZONES = {             // onde cada time nasce / reaparece (a zona do Imperium é a área livre em volta do spawn do mapa)
@@ -112,7 +115,7 @@ class Bot {
   }
 
   damage(n, byTeam, owner) {
-    if (!this.alive) return;
+    if (!this.alive || this.battle.time < (this.protUntil || 0)) return;
     this.hp -= n; this.lastHit = this.battle.time;
     if (owner) {
       this.hits.set(owner, this.battle.time);
@@ -340,18 +343,27 @@ export class Battle {
   // (e sem ninguém por perto), com sorteio entre os melhores para não nascer sempre no mesmo lugar.
   place(unit, team) {
     const pts = SPAWNS[team], enemies = this.units.filter((u) => u !== unit && u.alive && u.team !== team);
-    const cands = [];
+    const cands = [], o = new THREE.Vector3(), d = new THREE.Vector3();
     for (const sp of pts) {
       if (!isFree(this.world, sp.x, sp.z, 0.8)) continue;
       if (this.units.some((u) => u !== unit && u.alive && (u.pos.x - sp.x) ** 2 + (u.pos.z - sp.z) ** 2 < 2.5)) continue;   // ocupado
-      let dmin = 80;
-      for (const e of enemies) dmin = Math.min(dmin, Math.hypot(e.pos.x - sp.x, e.pos.z - sp.z));
-      cands.push({ sp, score: dmin + Math.random() * 4 });
+      let dmin = 80, seen = 0;
+      for (const e of enemies) {
+        const dx = e.pos.x - sp.x, dz = e.pos.z - sp.z, dist = Math.hypot(dx, dz);
+        dmin = Math.min(dmin, dist);
+        if (dist < SPAWN_VIEW) {   // inimigo com linha de visão para o ponto: ponto exposto (spawn camp)
+          o.set(e.pos.x, e.pos.y + 1.5, e.pos.z); d.set(sp.x - e.pos.x, 1.2 - 1.5, sp.z - e.pos.z);
+          const len = d.length(); if (!this.world.raycast(o, d.divideScalar(len), len)) seen++;
+        }
+      }
+      // penaliza forte ponto visto por inimigo ou com inimigo perto; o resto é distância ao inimigo mais próximo
+      cands.push({ sp, score: dmin - seen * 60 - (dmin < SPAWN_SAFE ? 100 : 0) + Math.random() * 4 });
     }
     if (!cands.length) { const z = ZONES[team]; unit.pos.set((z.x0 + z.x1) / 2, 0, (z.z0 + z.z1) / 2); return; }   // zona lotada: centro dela
     cands.sort((a, b) => b.score - a.score);
     const top = cands.slice(0, Math.min(3, cands.length)), c = top[Math.floor(Math.random() * top.length)].sp;
     unit.pos.set(c.x, 0, c.z);
+    unit.protUntil = this.time + SPAWN_PROT;   // invulnerável por um instante ao nascer
   }
   // direção do olhar ao nascer: o Imperium nasce ao sul olhando o norte, o Chaos o contrário
   get spawnYaw() { return this.playerTeam === 'chaos' ? Math.PI : 0; }
@@ -422,7 +434,7 @@ export class Battle {
 
   hitPlayer(n, byTeam, owner) {
     const p = this.playerUnit;
-    if (!p.alive || this.over) return;
+    if (!p.alive || this.over || this.time < (p.protUntil || 0)) return;
     p.hp -= n; p.lastHit = this.time;
     if (owner) p.hits.set(owner, this.time);
     if (this.cb.onPlayerHit) this.cb.onPlayerHit();
