@@ -1145,6 +1145,26 @@
      "file": "chaos_marines/marine/marine/move/400845.mp3"
     }
    ],
+   "respawn": [
+    {
+     "file": "chaos_marines/marine/marine/respawn/1003380.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/respawn/1003381.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/respawn/400800.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/respawn/400910.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/respawn/400911.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/respawn/400912.mp3"
+    }
+   ],
    "selection": [
     {
      "file": "chaos_marines/marine/marine/selection/400810.mp3"
