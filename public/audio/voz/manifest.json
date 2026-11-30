@@ -1263,6 +1263,447 @@
      "file": "chaos_marines/marine/marine/unloadtransport/400912.mp3"
     }
    ]
+  },
+  "berzerker": {
+   "ability_deepstrike": [
+    {
+     "file": "chaos_marines/berzerker/berzerker/ability/deepstrike/horror_1.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/ability/deepstrike/horror_2.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/ability/deepstrike/horror_3.mp3"
+    }
+   ],
+   "attack": [
+    {
+     "file": "chaos_marines/berzerker/berzerker/attack/1003332.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/attack/1003333.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/attack/1003360.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/attack/1003361.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/attack/1003362.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/attack/1003390.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/attack/1003391.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/attack/1003392.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/attack/1003393.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/attack/1003430.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/attack/1003431.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/attack/1003432.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/attack/400870.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/attack/400871.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/attack/400872.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/attack/400873.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/attack/400874.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/attack/400875.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/attack/400876.mp3"
+    }
+   ],
+   "capture": [
+    {
+     "file": "chaos_marines/berzerker/berzerker/capture/400980.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/capture/400981.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/capture/400982.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/capture/400983.mp3"
+    }
+   ],
+   "charge": [
+    {
+     "file": "chaos_marines/berzerker/berzerker/charge/401180.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/charge/401181.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/charge/401182.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/charge/401183.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/charge/401184.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/charge/401185.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/charge/401186.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/charge/401187.mp3"
+    }
+   ],
+   "combat": [
+    {
+     "file": "chaos_marines/berzerker/berzerker/combat/1003300.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/combat/1003301.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/combat/1003332.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/combat/1003410.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/combat/1003420.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/combat/1003421.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/combat/401160.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/combat/401161.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/combat/401162.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/combat/401163.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/combat/401164.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/combat/401165.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/combat/crazy_1.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/combat/crazy_2.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/combat/hit_1.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/combat/hit_2.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/combat/hit_3.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/combat/hit_4.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/combat/hit_5.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/combat/hit_6.mp3"
+    }
+   ],
+   "crazy_idle": [
+    {
+     "file": "chaos_marines/berzerker/berzerker/crazy_idle/idle_1.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/crazy_idle/idle_2.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/crazy_idle/idle_3.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/crazy_idle/idle_4.mp3"
+    }
+   ],
+   "damage": [
+    {
+     "file": "chaos_marines/berzerker/berzerker/damage/damage_1.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/damage/damage_2.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/damage/damage_3.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/damage/damage_4.mp3"
+    }
+   ],
+   "destroyed_notifications": [
+    {
+     "file": "chaos_marines/berzerker/berzerker/destroyed_notifications/401120.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/destroyed_notifications/401121.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/destroyed_notifications/401122.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/destroyed_notifications/401123.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/destroyed_notifications/401124.mp3"
+    }
+   ],
+   "die": [
+    {
+     "file": "chaos_marines/berzerker/berzerker/die/1003370.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/die/1003371.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/die/1003372.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/die/die_1.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/die/die_2.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/die/die_3.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/die/die_4.mp3"
+    }
+   ],
+   "loadtransport": [
+    {
+     "file": "chaos_marines/berzerker/berzerker/loadtransport/400900.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/loadtransport/400901.mp3"
+    }
+   ],
+   "morale": [
+    {
+     "file": "chaos_marines/berzerker/berzerker/morale/401130.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/morale/401131.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/morale/401132.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/morale/401133.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/morale/401134.mp3"
+    }
+   ],
+   "morale_restored": [
+    {
+     "file": "chaos_marines/berzerker/berzerker/morale_restored/401150.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/morale_restored/401151.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/morale_restored/401152.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/morale_restored/401153.mp3"
+    }
+   ],
+   "move": [
+    {
+     "file": "chaos_marines/berzerker/berzerker/move/1003310.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/move/1003311.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/move/1003312.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/move/1003313.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/move/400840.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/move/400841.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/move/400842.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/move/400843.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/move/400844.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/move/400845.mp3"
+    }
+   ],
+   "respawn": [
+    {
+     "file": "chaos_marines/berzerker/berzerker/respawn/1003380.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/respawn/1003381.mp3"
+    }
+   ],
+   "selection": [
+    {
+     "file": "chaos_marines/berzerker/berzerker/selection/400810.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/selection/400811.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/selection/400812.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/selection/400813.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/selection/400814.mp3"
+    }
+   ],
+   "spotting_chaos_marine": [
+    {
+     "file": "chaos_marines/berzerker/berzerker/spotting/chaos_marine/401030.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/spotting/chaos_marine/401031.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/spotting/chaos_marine/401032.mp3"
+    }
+   ],
+   "spotting_daemon": [
+    {
+     "file": "chaos_marines/berzerker/berzerker/spotting/daemon/401080.mp3"
+    }
+   ],
+   "spotting_eldar": [
+    {
+     "file": "chaos_marines/berzerker/berzerker/spotting/eldar/401050.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/spotting/eldar/401051.mp3"
+    }
+   ],
+   "spotting_enemy": [
+    {
+     "file": "chaos_marines/berzerker/berzerker/spotting/enemy/401010.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/spotting/enemy/401011.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/spotting/enemy/401012.mp3"
+    }
+   ],
+   "spotting_monstrosity": [
+    {
+     "file": "chaos_marines/berzerker/berzerker/spotting/monstrosity/401100.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/spotting/monstrosity/401101.mp3"
+    }
+   ],
+   "spotting_ork": [
+    {
+     "file": "chaos_marines/berzerker/berzerker/spotting/ork/401040.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/spotting/ork/401041.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/spotting/ork/401042.mp3"
+    }
+   ],
+   "spotting_space_marine": [
+    {
+     "file": "chaos_marines/berzerker/berzerker/spotting/space_marine/401020.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/spotting/space_marine/401021.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/spotting/space_marine/401022.mp3"
+    }
+   ],
+   "strategic_point_capture": [
+    {
+     "file": "chaos_marines/berzerker/berzerker/strategic_point_capture/401000.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/strategic_point_capture/401001.mp3"
+    }
+   ],
+   "under_fire": [
+    {
+     "file": "chaos_marines/berzerker/berzerker/under_fire/401061.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/under_fire/401062.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/under_fire/401063.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/under_fire/401064.mp3"
+    }
+   ],
+   "unit_complete": [
+    {
+     "file": "chaos_marines/berzerker/berzerker/unit_complete/400800.mp3"
+    }
+   ],
+   "unloadtransport": [
+    {
+     "file": "chaos_marines/berzerker/berzerker/unloadtransport/400910.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/unloadtransport/400911.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/unloadtransport/400912.mp3"
+    }
+   ]
   }
  },
  "space_marines": {

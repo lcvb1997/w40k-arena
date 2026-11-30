@@ -41,6 +41,12 @@ function killMarker(head) {
   el.classList.add('go');
   playKill(!!head);
 }
+// facção/unidade das vozes do jogador: legiões com voz própria (World Eaters = berzerker), senão o marine comum
+const LEGION_VOICE = { worldeaters: 'berzerker' };
+function voiceWho() {
+  if (CHAPTERS[chapterKey].side === 'loyalist') return ['space_marines', 'tactical'];
+  return ['chaos_marines', LEGION_VOICE[chapterKey] || 'marine'];
+}
 const teamOf = () => (CHAPTERS[chapterKey].side === 'loyalist' ? 'loyal' : 'chaos');
 const battle = new Battle(scene, world, projectiles, player, {
   onPlayerKill: (name, head) => { killMarker(head ?? projectiles.lastHead); feed('kill', name); setTimeout(() => say('kill', ['combat'], 0, true, 2), 250); },   // abateu um marine: aviso + grito de combate
@@ -79,7 +85,7 @@ function say(key, cats, minGap, force = false, priority = 0) {
   if (state !== 'play' || now - (lastSay[key] ?? -99) < minGap || (!force && voiceBusy())) return;
   lastSay[key] = now;
   const loyal = CHAPTERS[chapterKey].side === 'loyalist';
-  playVoice(loyal ? 'space_marines' : 'chaos_marines', loyal ? 'tactical' : 'marine', cats, { priority });
+  playVoice(...voiceWho(), cats, { priority });
 }
 projectiles.onKill = () => { killMarker(false); setTimeout(() => say('kill', ['combat'], 0, true, 2), 250); };   // matou o boneco de treino: grito de combate
 projectiles.onNearMiss = () => say('fire', ['under_fire'], 6);                          // tiro passou perto: "sob fogo"
@@ -265,7 +271,7 @@ function wheelConfirm() {
   const sel = wheel.sel; wheelSet(false);
   if (sel < 0) return;
   const loyal = CHAPTERS[chapterKey].side === 'loyalist';
-  playVoice(loyal ? 'space_marines' : 'chaos_marines', loyal ? 'tactical' : 'marine', WHEEL[sel].cats, { rate: 1 });
+  playVoice(...voiceWho(), WHEEL[sel].cats, { rate: 1 });
   if (mp) net.send({ t: 'vox', i: sel });   // multiplayer: os aliados ouvem, com volume pela distância
   else {   // single player: o aliado bot mais próximo responde ao comando, com volume/pan pela distância
     let ally = null, bd = 1e9;
@@ -273,7 +279,7 @@ function wheelConfirm() {
     if (ally) setTimeout(() => {
       if (state !== 'play' || !ally.alive) return;
       const dx = ally.pos.x - battle.camPos.x, dz = ally.pos.z - battle.camPos.z, dd = Math.hypot(dx, dz) || 1;
-      playVoiceAt(loyal ? 'space_marines' : 'chaos_marines', loyal ? 'tactical' : 'marine', WHEEL[sel].cats, dd, (dx * battle.camRX + dz * battle.camRZ) / dd);
+      playVoiceAt(...voiceWho(), WHEEL[sel].cats, dd, (dx * battle.camRX + dz * battle.camRZ) / dd);
     }, 700);
   }
 }
@@ -460,7 +466,7 @@ net.on('lobby', lobbyRender)
     const u = remotes.map.get(m.id); if (!u || !u.got || !u.alive || !WHEEL[m.i]) return;
     const dx = u.pos.x - battle.camPos.x, dz = u.pos.z - battle.camPos.z, dd = Math.hypot(dx, dz) || 1;
     const loyal = CHAPTERS[net.player(m.id)?.chapter]?.side !== 'chaos';
-    playVoiceAt(loyal ? 'space_marines' : 'chaos_marines', loyal ? 'tactical' : 'marine', WHEEL[m.i].cats, dd, (dx * battle.camRX + dz * battle.camRZ) / dd);
+    playVoiceAt(...voiceWho(), WHEEL[m.i].cats, dd, (dx * battle.camRX + dz * battle.camRZ) / dd);
   })
   .on('gone', (m) => remotes.remove(m.id))
   .on('hp', (m) => battle.mpHp(m.hp))
