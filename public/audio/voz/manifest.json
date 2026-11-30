@@ -1417,24 +1417,6 @@
     },
     {
      "file": "chaos_marines/berzerker/berzerker/combat/crazy_2.mp3"
-    },
-    {
-     "file": "chaos_marines/berzerker/berzerker/combat/hit_1.mp3"
-    },
-    {
-     "file": "chaos_marines/berzerker/berzerker/combat/hit_2.mp3"
-    },
-    {
-     "file": "chaos_marines/berzerker/berzerker/combat/hit_3.mp3"
-    },
-    {
-     "file": "chaos_marines/berzerker/berzerker/combat/hit_4.mp3"
-    },
-    {
-     "file": "chaos_marines/berzerker/berzerker/combat/hit_5.mp3"
-    },
-    {
-     "file": "chaos_marines/berzerker/berzerker/combat/hit_6.mp3"
     }
    ],
    "crazy_idle": [
@@ -1511,6 +1493,26 @@
     },
     {
      "file": "chaos_marines/berzerker/berzerker/loadtransport/400901.mp3"
+    }
+   ],
+   "melee": [
+    {
+     "file": "chaos_marines/berzerker/berzerker/melee/hit_1.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/melee/hit_2.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/melee/hit_3.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/melee/hit_4.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/melee/hit_5.mp3"
+    },
+    {
+     "file": "chaos_marines/berzerker/berzerker/melee/hit_6.mp3"
     }
    ],
    "morale": [

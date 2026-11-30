@@ -359,7 +359,7 @@ function meleeTick() {
   if ((wantSwing || (firing && document.pointerLockElement === canvas)) && !marine.meleeing) {
     if (now - swingEnd > 1.2) swing = 0;   // parou de golpear: o combo recomeça no melee_1
     const [clip, ph] = MELEE_SWINGS[swing];
-    if (marine.melee(clip, MELEE_RATE)) { wantSwing = false; swing = (swing + 1) % MELEE_SWINGS.length; strike = { ph, done: false }; playChainswordHit(csSide(), 0); }   // som de golpe: toca ao apertar o mouse 1 (começo de cada golpe)
+    if (marine.melee(clip, MELEE_RATE)) { wantSwing = false; swing = (swing + 1) % MELEE_SWINGS.length; strike = { ph, done: false }; playChainswordHit(csSide(), 0); say('melee', ['melee'], 1.2, true); }   // som de golpe: toca ao apertar o mouse 1 (começo de cada golpe)
   }
   if (strike && marine.meleeing && !strike.done && marine.meleePhase >= strike.ph) { strike.done = true; meleeHit(); }
   if (marine.meleeing) swingEnd = now; else strike = null;
