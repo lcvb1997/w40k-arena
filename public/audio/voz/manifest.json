@@ -1005,24 +1005,6 @@
     },
     {
      "file": "chaos_marines/marine/marine/combat/401165.mp3"
-    },
-    {
-     "file": "chaos_marines/marine/marine/combat/hit_1.mp3"
-    },
-    {
-     "file": "chaos_marines/marine/marine/combat/hit_2.mp3"
-    },
-    {
-     "file": "chaos_marines/marine/marine/combat/hit_3.mp3"
-    },
-    {
-     "file": "chaos_marines/marine/marine/combat/hit_4.mp3"
-    },
-    {
-     "file": "chaos_marines/marine/marine/combat/hit_5.mp3"
-    },
-    {
-     "file": "chaos_marines/marine/marine/combat/hit_6.mp3"
     }
    ],
    "crazy_idle": [
@@ -1090,6 +1072,26 @@
     },
     {
      "file": "chaos_marines/marine/marine/loadtransport/400901.mp3"
+    }
+   ],
+   "melee": [
+    {
+     "file": "chaos_marines/marine/marine/melee/hit_1.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/melee/hit_2.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/melee/hit_3.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/melee/hit_4.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/melee/hit_5.mp3"
+    },
+    {
+     "file": "chaos_marines/marine/marine/melee/hit_6.mp3"
     }
    ],
    "morale": [
