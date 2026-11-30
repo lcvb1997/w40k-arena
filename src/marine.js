@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { psxMaterial } from './psx.js';
 import { reloadTarget, reloadWeights, solveTwoBone } from './reload.js';
+// customizador desativado por enquanto: import { applyLoadout } from './custom.js';
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const cache = {};
@@ -145,10 +146,12 @@ export const HIT_DEFS = [
 ].map((d) => ({ b: null, t: 0, up: 0, head: false, ...d }));
 
 // Cria um marine animado. Pés em y = 0, olhando para +Z.
-export function createMarine(key, tint = null) {
+// loadout (opcional, só marines leais): customização de peças/cores/brasão, ver src/custom.js. Mude depois com marine.setLoadout(lo).
+export function createMarine(key, tint = null, loadout = null) {
   const root = new THREE.Group();
   const model = cloneSkinned(cache[key].scene);
   psxify(model, tint);
+  // if (loadout) applyLoadout(model, loadout);   // customizador desativado
   root.add(model);
   model.updateMatrixWorld(true);
   model.getWorldQuaternion(_mi).invert();
@@ -415,6 +418,7 @@ export function createMarine(key, tint = null) {
 
   return {
     root, shadow, update,
+    // setLoadout(lo) { applyLoadout(model, lo); },   // customizador desativado
     // posição X/Z do quadril na cena (onde o corpo realmente aparece; a animação/espelho pode deslocá-lo da posição lógica)
     hipsXZ(out) { const e = hips ? hips.bone.matrixWorld.elements : null; return e ? out.set(e[12], e[14]) : null; },
     // centro (cena) da esfera de colisão i (ver HIT_DEFS): segue os ossos animados; null se o osso não existe

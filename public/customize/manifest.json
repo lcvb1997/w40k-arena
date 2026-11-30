@@ -1,0 +1,78 @@
+{
+ "atlas": 512,
+ "chapters": [
+  "blacktemplars",
+  "bloodangels",
+  "bloodravens",
+  "darkangels",
+  "imperialfists",
+  "ironhands",
+  "ravenguard",
+  "salamanders",
+  "spacewolves",
+  "ultramarines",
+  "whitescars"
+ ],
+ "parts": {
+  "helmet": {
+   "mesh": "Space_Marine_Helmet",
+   "node": "Space_Marine_Helmet.006",
+   "rect": [
+    0,
+    446,
+    130,
+    512
+   ]
+  },
+  "torso": {
+   "mesh": "Space_Marine_Torso",
+   "node": "Space_Marine_Torso.006",
+   "rect": [
+    0,
+    126,
+    386,
+    512
+   ]
+  },
+  "backpack": {
+   "mesh": "Space_Marine_Backpack",
+   "node": "Space_Marine_Backpack.006",
+   "rect": [
+    127,
+    126,
+    259,
+    258
+   ]
+  },
+  "padL": {
+   "mesh": "Space_Marine_Shoulder_Pad_L",
+   "node": "Space_Marine_Shoulder_Pad_L.006",
+   "rect": [
+    254,
+    446,
+    384,
+    512
+   ]
+  },
+  "padR": {
+   "mesh": "Space_Marine_Shoulder_Pad_R",
+   "node": "Space_Marine_Shoulder_Pad_R.006",
+   "rect": [
+    255,
+    382,
+    384,
+    450
+   ]
+  },
+  "bolter": {
+   "mesh": "Marine_Bolter",
+   "node": "Marine_Bolter.006",
+   "rect": [
+    0,
+    0,
+    66,
+    65
+   ]
+  }
+ }
+}

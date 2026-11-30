@@ -62,6 +62,12 @@ function feed(kind, name) {
   el.className = `it ${kind}`;
   el.innerHTML = kind === 'kill' ? '<small>Eliminated</small><b></b>' : '<small>Assist</small><b></b>';
   el.lastChild.textContent = name;
+  if (kind === 'kill') {   // emblema da facção de quem abateu, à esquerda do nome da vítima
+    const img = document.createElement('img');
+    img.className = 'emblem';
+    img.src = teamOf() === 'loyal' ? 'images/space marines symbol.png' : 'images/chaos marines symbol.png';
+    el.prepend(img);
+  }
   box.appendChild(el);
   while (box.children.length > 4) box.firstChild.remove();
   setTimeout(() => el.remove(), 2800);
@@ -174,7 +180,7 @@ function startPlay() {
 function beginMatch() {
   remotes.clear();
   ammo = MAG; reloadT = 0;
-  battle.start(teamOf(), username);
+  battle.start(teamOf(), username, !mp);   // single player: 5 x 5 com bots (você + 4 aliados contra 5 inimigos)
   tags.clear(); $('feed').textContent = '';
   cam.yaw = battle.spawnYaw; cam.pitch = 0.22;   // olha para a praça (o Imperium nasce ao sul, o Chaos ao norte)
   battle.mpId = mp ? net.id : null;
@@ -260,6 +266,15 @@ function wheelConfirm() {
   const loyal = CHAPTERS[chapterKey].side === 'loyalist';
   playVoice(loyal ? 'space_marines' : 'chaos_marines', loyal ? 'tactical' : 'marine', WHEEL[sel].cats, { rate: 1 });
   if (mp) net.send({ t: 'vox', i: sel });   // multiplayer: os aliados ouvem, com volume pela distância
+  else {   // single player: o aliado bot mais próximo responde ao comando, com volume/pan pela distância
+    let ally = null, bd = 1e9;
+    for (const u of battle.bots) { if (!u.alive || u.team !== battle.playerTeam) continue; const d = Math.hypot(u.pos.x - battle.camPos.x, u.pos.z - battle.camPos.z); if (d < bd) { bd = d; ally = u; } }
+    if (ally) setTimeout(() => {
+      if (state !== 'play' || !ally.alive) return;
+      const dx = ally.pos.x - battle.camPos.x, dz = ally.pos.z - battle.camPos.z, dd = Math.hypot(dx, dz) || 1;
+      playVoiceAt(loyal ? 'space_marines' : 'chaos_marines', loyal ? 'tactical' : 'marine', WHEEL[sel].cats, dd, (dx * battle.camRX + dz * battle.camRZ) / dd);
+    }, 700);
+  }
 }
 
 // ---------- Input ----------

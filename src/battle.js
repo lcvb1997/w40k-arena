@@ -6,7 +6,7 @@ import { playShotAt } from './audio.js';
 // Batalha de teste de escala: 15 Space Marines (Imperium) x 15 Marines do Chaos controlados por IA, mais o jogador no time que escolheu.
 // Cada abate vale 1 ponto para o time; quem chegar a GOAL primeiro vence. Bots caídos reaparecem na zona do próprio time.
 export const GOAL = 50;
-export const BOTS_PER_SIDE = 0;
+export const BOTS_PER_SIDE = 5;   // jogadores por time no single player (o jogador conta como um deles)
 const HP = 100;
 const RESPAWN = 4;          // s para reaparecer (bots e jogador)
 const R = 0.45;             // raio de colisão dos bots
@@ -71,18 +71,34 @@ function pushOut(world, p, r) {
 
 const TEST_DUMMY = false;   // depuração de hitbox: adiciona um inimigo parado na partida (mude para false para remover)
 
+// IA dos bots. Cada bot tem personalidade própria (skill = mira/reação, aggr = distância preferida, flank = lado por onde contorna)
+// e age assim: enxerga (linha de visão) -> escolhe alvo -> reage (tempo de reação) -> atira em rajadas com mira preditiva e pente de
+// MAG balas -> recarrega protegido atrás de cobertura -> se a vida cai, recua para cobertura e se recupera.
+// Os aliados do jogador o acompanham em formação e só se afastam dele até um limite; os inimigos avançam contornando pelos flancos.
+const MAG = 30, RELOAD = 2.4;   // mesmo pente e tempo de recarga do jogador
+const VIEW = 50;                // alcance de visão
+const BULLET_SPEED = 95;        // = SPEED de projectiles.js (usado para mirar à frente de quem se move)
+
 class Bot {
-  constructor(battle, team, modelKey, name) {
-    this.battle = battle; this.team = team; this.isPlayer = false; this.name = name;
+  constructor(battle, team, modelKey, name, idx = 0) {
+    this.battle = battle; this.team = team; this.isPlayer = false; this.name = name; this.idx = idx;
     this.hits = new Map();   // atacante -> instante do último dano (para assistências)
     this.marine = createMarine(modelKey);
     this.pos = new THREE.Vector3();
-    this.hp = HP; this.alive = true; this.deadT = 0;
-    this.target = null; this.retargetT = Math.random() * 0.8; this.los = false;
-    this.firing = false; this.burstT = Math.random() * 1.5;
+    this.hp = HP; this.alive = true; this.deadT = 0; this.lastHit = -99;
+    // personalidade
+    this.skill = 0.72 + Math.random() * 0.28;
+    this.aggr = Math.random();
+    this.pref = 13 + this.aggr * 10;                       // distância de combate preferida (m)
+    this.flank = Math.random() < 0.5 ? -1 : 1; this.flankAmt = 0.25 + Math.random() * 0.6;
+    // estado
+    this.target = null; this.threat = null; this.retargetT = Math.random() * 0.4; this.los = false; this.clear = true;
+    this.firing = false; this.burstT = Math.random() * 1.2; this.react = 0; this.onT = 0;
+    this.ammo = MAG; this.reloadT = 0;
+    this.recovering = false; this.cover = null; this.coverT = 0;
     this.strafe = Math.random() < 0.5 ? 1 : -1; this.strafeT = 1 + Math.random() * 2;
-    this.facing = Math.random() * 6.28; this.stuckT = 0; this.avoidT = 0; this.avoidDir = 1;
-    this.acc = 0; this.eye = new THREE.Vector3(); this.aim = new THREE.Vector3(); this.vel = new THREE.Vector3();
+    this.facing = Math.random() * 6.28; this.stuckT = 0; this.avoidT = 0; this.avoidDir = Math.random() < 0.5 ? 1 : -1;
+    this.acc = 0; this.eye = new THREE.Vector3(); this.aim = new THREE.Vector3(); this._to = new THREE.Vector3(); this._e2 = new THREE.Vector3();
     battle.scene.add(this.marine.root, this.marine.shadow);
   }
 
@@ -90,39 +106,90 @@ class Bot {
 
   respawn() {
     if (this.home) this.pos.copy(this.home); else this.battle.place(this, this.team);
-    this.hp = HP; this.alive = true; this.target = null; this.firing = false; this.stuckT = 0; this.hits.clear();
+    this.hp = HP; this.alive = true; this.target = null; this.threat = null; this.firing = false; this.stuckT = 0; this.hits.clear();
+    this.ammo = MAG; this.reloadT = 0; this.recovering = false; this.cover = null; this.react = 0; this.onT = 0; this.retargetT = 0;
     this.marine.revive();
   }
 
   damage(n, byTeam, owner) {
     if (!this.alive) return;
-    this.hp -= n;
-    if (owner) this.hits.set(owner, this.battle.time);
-    if (this.hp <= 0) { this.alive = false; this.deadT = RESPAWN; this.firing = false; this.marine.die();this.battle.addKill(byTeam, owner, this); }
+    this.hp -= n; this.lastHit = this.battle.time;
+    if (owner) {
+      this.hits.set(owner, this.battle.time);
+      if (owner.team !== this.team && owner.alive) { this.threat = owner; this.retargetT = 0; }   // revida quem atirou nele
+    }
+    if (this.hp <= 0) { this.alive = false; this.deadT = RESPAWN; this.firing = false; this.marine.die(); this.battle.addKill(byTeam, owner, this); }
     else this.marine.hit();
   }
 
   // Bots NÃO falam: o jogador só ouve as próprias falas; das outras só entrariam as da roda de comunicação (playVoiceAt).
 
-  think(dt) {
-    const b = this.battle;
-    this.retargetT -= dt;
-    if (this.retargetT <= 0 || (this.target && !this.target.alive)) {
-      this.retargetT = 0.6 + Math.random() * 0.5;
-      let best = null, bd = 1e9;
-      for (const u of b.units) {
-        if (!u.alive || u.team === this.team) continue;
-        const d = (u.pos.x - this.pos.x) ** 2 + (u.pos.z - this.pos.z) ** 2;
-        if (d < bd) { bd = d; best = u; }
-      }
-      this.target = best;
-      this.los = false;
-      if (best) { // linha de visão (os tiros também colidem com o cenário, mas assim o bot não atira em parede)
-        this.eye.set(this.pos.x, 1.5, this.pos.z);
-        const to = new THREE.Vector3(best.pos.x, best.pos.y + 1.2, best.pos.z).sub(this.eye), dist = to.length();
-        this.los = !b.world.raycast(this.eye, to.divideScalar(dist), dist - 0.5);
-      }
+  // há um aliado na linha de tiro? (o projétil explode no aliado, então não adianta atirar)
+  lineClear(t) {
+    const dx = t.pos.x - this.pos.x, dz = t.pos.z - this.pos.z, d = Math.hypot(dx, dz) || 1, nx = dx / d, nz = dz / d;
+    for (const u of this.battle.units) {
+      if (u === this || !u.alive || u.team !== this.team) continue;
+      const px = u.pos.x - this.pos.x, pz = u.pos.z - this.pos.z, along = px * nx + pz * nz;
+      if (along < 0.6 || along > d - 0.6) continue;
+      if (Math.abs(px * nz - pz * nx) < 0.75) return false;
     }
+    return true;
+  }
+
+  // percepção (~4x por segundo): escolhe o alvo e verifica visão e linha de tiro
+  scan(dt) {
+    this.retargetT -= dt;
+    if (this.retargetT > 0 && !(this.target && !this.target.alive)) return;
+    this.retargetT = 0.2 + Math.random() * 0.12;
+    const b = this.battle, to = this._to;
+    this.eye.set(this.pos.x, 1.5, this.pos.z);
+    if (this.threat && (!this.threat.alive || b.time - this.lastHit > 6)) this.threat = null;
+    let best = null, bs = 1e9, bestSeen = false;
+    for (const u of b.units) {
+      if (!u.alive || u.team === this.team) continue;
+      const dx = u.pos.x - this.pos.x, dz = u.pos.z - this.pos.z, d = Math.hypot(dx, dz);
+      let vis = false;
+      if (d < VIEW) { to.set(dx, u.pos.y + 1.2 - 1.5, dz); const len = to.length(); vis = !b.world.raycast(this.eye, to.divideScalar(len), len - 0.5); }
+      let s = d;
+      if (vis) s -= 30;
+      if (u === this.target) s -= 6;                       // histerese: não troca de alvo à toa
+      if (u === this.threat) s -= 12;                      // quem está atirando nele
+      if (u.hp < 40) s -= 5;                               // finaliza feridos
+      if (s < bs) { bs = s; best = u; bestSeen = vis; }
+    }
+    const fresh = best !== this.target || (bestSeen && !this.los);
+    if (fresh) this.onT = 0;
+    if (fresh && bestSeen) this.react = 0.15 + (1 - this.skill) * 1.4 * Math.random() + 0.12;   // tempo de reação ao ver um inimigo
+    this.target = best; this.los = bestSeen;
+    this.clear = best && bestSeen ? this.lineClear(best) : true;
+  }
+
+  // ponto de cobertura próximo: livre e sem linha de visão com a ameaça
+  findCover(th) {
+    const b = this.battle, e2 = this._e2, to = this._to, lim = b.world.bounds - 2;
+    let best = null, bs = 1e9;
+    for (let i = 0; i < 14; i++) {
+      const a = Math.random() * 6.283, r = 3 + Math.random() * 9;
+      const x = this.pos.x + Math.cos(a) * r, z = this.pos.z + Math.sin(a) * r;
+      if (Math.abs(x) > lim || Math.abs(z) > lim || !isFree(b.world, x, z, 0.7)) continue;
+      const dx = th.pos.x - x, dz = th.pos.z - z; to.set(dx, -0.1, dz); const len = to.length();
+      if (len < 5) continue;
+      e2.set(x, 1.4, z);
+      if (!b.world.raycast(e2, to.divideScalar(len), len - 0.5)) continue;   // exposto à ameaça
+      const s = r + Math.max(0, 16 - len) * 0.6;
+      if (s < bs) { bs = s; best = { x, z }; }
+    }
+    return best;
+  }
+
+  // contorna obstáculos à frente: tenta a direção desejada e, se estiver bloqueada, os desvios dos dois lados
+  steer(mx, mz, speed) {
+    const w = this.battle.world, L = 1.3 + speed * 0.3, base = Math.atan2(mx, mz), s = this.avoidDir;
+    for (const off of [0, 0.6 * s, -0.6 * s, 1.2 * s, -1.2 * s, 1.9 * s, -1.9 * s]) {
+      const a = base + off, sx = Math.sin(a), sz = Math.cos(a);
+      if (isFree(w, this.pos.x + sx * L, this.pos.z + sz * L, R)) { if (off) this.avoidDir = Math.sign(off); return [sx, sz]; }
+    }
+    return [mx, mz];
   }
 
   update(dt, cam) {
@@ -139,30 +206,65 @@ class Bot {
       this.render(dt, cam, 0, 0, false);
       return;
     }
-    this.think(dt);
-    const t = this.target;
-    let speed = 0, mx = 0, mz = 0, yaw = this.facing;
+    if (this.hp < HP && b.time - this.lastHit > 4) this.hp = Math.min(HP, this.hp + 12 * dt);   // regenera como o jogador
+    if (this.reloadT > 0) { this.reloadT -= dt; if (this.reloadT <= 0) { this.reloadT = 0; this.ammo = MAG; } }
+    this.scan(dt);
+    this.react -= dt;
+    const t = this.target, reloading = this.reloadT > 0;
+    let speed = 0, mx = 0, mz = 0, tYaw = this.facing, d = 1e9, fx = 0, fz = 0;
     if (t) {
-      const dx = t.pos.x - this.pos.x, dz = t.pos.z - this.pos.z, d = Math.hypot(dx, dz) || 1;
-      yaw = Math.atan2(dx, dz);
-      const fx = dx / d, fz = dz / d;
-      if (!this.los || d > RANGE_MAX) { mx = fx; mz = fz; speed = 3.4; }          // avança até ver o alvo / chegar na distância de tiro
-      else if (d < RANGE_MIN) { mx = -fx; mz = -fz; speed = 2.0; }                // perto demais: recua
-      else {                                                                      // na distância ideal: desloca de lado
-        this.strafeT -= dt; if (this.strafeT <= 0) { this.strafe = -this.strafe; this.strafeT = 1 + Math.random() * 2.2; }
-        mx = -fz * this.strafe; mz = fx * this.strafe; speed = 1.2;
-      }
-      // rajadas: atira ~0,5-1,4 s, pausa ~0,6-1,6 s
-      this.burstT -= dt;
-      if (this.burstT <= 0) {
-        this.firing = !this.firing && this.los && d < 36;
-        this.burstT = this.firing ? 0.5 + Math.random() * 0.9 : 0.6 + Math.random();
-      }
-      if (!this.los || d >= 38) this.firing = false;
-      if (this.firing) speed = Math.min(speed, 1.4);   // atirando: passo de andar
-      this.aim.set(t.pos.x, t.pos.y + 1.15, t.pos.z);
-    } else this.firing = false;
+      const dx = t.pos.x - this.pos.x, dz = t.pos.z - this.pos.z;
+      d = Math.hypot(dx, dz) || 1; tYaw = Math.atan2(dx, dz); fx = dx / d; fz = dz / d;
+    }
+    // aliado do jogador? (acompanha o jogador em formação)
+    const lead = this.team === b.playerTeam && b.playerUnit.alive ? b.playerUnit : null;
+    const dl = lead ? Math.hypot(lead.pos.x - this.pos.x, lead.pos.z - this.pos.z) : 0;
 
+    // recuperação: com pouca vida, sai da linha de fogo e espera regenerar
+    if (this.hp < 35) this.recovering = true; else if (this.hp >= 75) this.recovering = false;
+    const needCover = !!t && this.los && d > 8 && (reloading || this.recovering);
+
+    if (needCover) {
+      this.coverT -= dt;
+      if (this.coverT <= 0 || !this.cover) { this.coverT = 0.7; this.cover = this.findCover(t); }
+      if (this.cover) {
+        const cx = this.cover.x - this.pos.x, cz = this.cover.z - this.pos.z, cd = Math.hypot(cx, cz);
+        if (cd > 0.7) { mx = cx / cd; mz = cz / cd; speed = 3.8; }
+      } else if (d < this.pref) { mx = -fx; mz = -fz; speed = 2.4; }   // sem cobertura à vista: ao menos se afasta
+    } else if (this.recovering && !this.los && !reloading) {
+      speed = 0;                                                   // escondido: espera a vida voltar
+    } else if (t) {
+      this.cover = null;
+      if (lead && !this.los && dl > 10) {                          // sem inimigo à vista: mantém a formação em volta do jogador
+        const ang = this.idx * 2.1 + 0.8, sx = lead.pos.x + Math.cos(ang) * 5 - this.pos.x, sz = lead.pos.z + Math.sin(ang) * 5 - this.pos.z, sd = Math.hypot(sx, sz);
+        if (sd > 1.2) { mx = sx / sd; mz = sz / sd; speed = dl > 16 ? 4.2 : 3.4; }
+      } else if (!this.los || d > this.pref + 7) {                 // avança (contornando pelo flanco quando está longe)
+        const fl = d > 18 ? this.flank * this.flankAmt * Math.min(1, (d - 18) / 20) : 0, c = Math.cos(fl), s = Math.sin(fl);
+        mx = fx * c - fz * s; mz = fx * s + fz * c; speed = this.los ? 3.0 : 3.6;
+      } else if (d < this.pref - 7) { mx = -fx; mz = -fz; speed = 2.2; }   // perto demais: recua
+      else {                                                       // distância boa: desloca de lado em passos imprevisíveis
+        this.strafeT -= dt; if (this.strafeT <= 0) { if (Math.random() < 0.75) this.strafe = -this.strafe; this.strafeT = 0.6 + Math.random() * 1.8; }
+        mx = -fz * this.strafe; mz = fx * this.strafe; speed = 1.3;
+      }
+    }
+
+    // disparo: só vendo o alvo, sem aliado na frente, depois do tempo de reação e com munição
+    const canFire = !!t && this.los && this.clear && this.react <= 0 && !reloading && this.ammo > 0 && d < VIEW - 6 && !needCover;
+    this.burstT -= dt;
+    if (this.burstT <= 0) {
+      this.firing = !this.firing && canFire;
+      this.burstT = this.firing ? 0.5 + this.skill * 0.9 * Math.random() + 0.3 : 0.3 + Math.random() * (1.4 - this.skill);
+    }
+    if (!canFire) this.firing = false;
+    if (this.firing) { speed = Math.min(speed, 1.4); this.onT += dt; }
+    if (t) {   // mira à frente de quem se move
+      const lt = d / BULLET_SPEED, v = t.v;
+      this.aim.set(t.pos.x + (v ? v.x * lt : 0), t.pos.y + 1.15, t.pos.z + (v ? v.z * lt : 0));
+    }
+    // sem munição ou pente baixo sem inimigo à vista: recarrega
+    if (!reloading && (this.ammo <= 0 || (this.ammo < MAG * 0.4 && !this.los))) this.reloadT = RELOAD;
+
+    if (speed > 0) [mx, mz] = this.steer(mx, mz, speed);
     // destravar: se tentou andar e quase não saiu do lugar, contorna para um lado por um instante
     if (this.avoidT > 0) {
       this.avoidT -= dt;
@@ -182,7 +284,9 @@ class Bot {
     if (want > 1e-4 && moved < want * 0.3) { this.stuckT += dt; if (this.stuckT > 0.5 && this.avoidT <= 0) { this.avoidT = 0.9; this.avoidDir = Math.random() < 0.5 ? 1 : -1; this.stuckT = 0; } }
     else this.stuckT = Math.max(0, this.stuckT - dt);
 
-    this.facing += wrap((t ? yaw : this.facing) - this.facing) * Math.min(1, dt * 9);
+    // olha para o alvo quando o vê (ou está parado); senão, para onde anda
+    const yaw = t && (this.los || speed < 0.1) ? tYaw : speed > 0.1 ? Math.atan2(mx, mz) : this.facing;
+    this.facing += wrap(yaw - this.facing) * Math.min(1, dt * 9);
     const real = moved / Math.max(dt, 1e-4);
     const moveRel = real > 0.1 ? wrap(Math.atan2(mx, mz) - this.facing) : 0;
     m.root.position.copy(this.pos);
@@ -199,10 +303,17 @@ class Bot {
     const b = this.battle;
     this.marine.update(step, {
       speed, moveRel, grounded: true, groundY: 0, firing, ads: false, aimPoint: this.target ? this.aim : null,
-      onShot: () => { const dx = this.pos.x - cam.x, dz = this.pos.z - cam.z, dd = Math.hypot(dx, dz) || 1; playShotAt(dd, (dx * b.camRX + dz * b.camRZ) / dd); },
+      reload: this.reloadT > 0 ? 1 - this.reloadT / RELOAD : -1,
+      onShot: () => {
+        const dx = this.pos.x - cam.x, dz = this.pos.z - cam.z, dd = Math.hypot(dx, dz) || 1; playShotAt(dd, (dx * b.camRX + dz * b.camRZ) / dd);
+        if (--this.ammo <= 0) { this.firing = false; if (this.reloadT <= 0) this.reloadT = RELOAD; }
+      },
       onMuzzle: (origin) => {
         if (!this.target) return;
-        const dist = Math.hypot(this.target.pos.x - this.pos.x, this.target.pos.z - this.pos.z), sd = 0.3 + dist * 0.035;
+        // dispersão: cresce com a distância e com o movimento; diminui o tempo que está mirando no alvo
+        const dist = Math.hypot(this.target.pos.x - this.pos.x, this.target.pos.z - this.pos.z);
+        const settle = 1 + 1.2 * Math.exp(-this.onT / 1.1), mv = speed > 1.5 ? 1.25 : 1;
+        const sd = (0.12 + dist * 0.022) * (2.0 - this.skill) * settle * mv;
         const tg = this.aim.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2 * sd, (Math.random() - 0.5) * sd, (Math.random() - 0.5) * 2 * sd));
         b.projectiles.fire(origin, tg, tg.clone().sub(origin).normalize(), this.eye.set(this.pos.x, 1.45, this.pos.z), this.team, 'bot', this);
       },
@@ -245,7 +356,7 @@ export class Battle {
   // direção do olhar ao nascer: o Imperium nasce ao sul olhando o norte, o Chaos o contrário
   get spawnYaw() { return this.playerTeam === 'chaos' ? Math.PI : 0; }
 
-  start(playerTeam, playerName = 'Player') {
+  start(playerTeam, playerName = 'Player', withBots = true) {   // withBots: false no multiplayer (os outros times são jogadores reais)
     this.dispose();
     this.playerTeam = playerTeam;
     this.playerUnit.name = playerName;
@@ -260,8 +371,9 @@ export class Battle {
     this.placePlayer();
     for (const team of ['loyal', 'chaos']) {
       const models = Object.values(CHAPTERS).filter((c) => c.side === (team === 'loyal' ? 'loyalist' : 'chaos')).map((c) => c.model);
-      for (let i = 0; i < BOTS_PER_SIDE; i++) {
-        const bot = new Bot(this, team, models[i % models.length], names[ni++ % names.length]);
+      const n = withBots ? BOTS_PER_SIDE - (team === playerTeam ? 1 : 0) : 0;
+      for (let i = 0; i < n; i++) {
+        const bot = new Bot(this, team, models[i % models.length], names[ni++ % names.length], i);
         this.place(bot, team);
         this.units.push(bot); this.bots.push(bot);
       }
@@ -363,6 +475,13 @@ export class Battle {
       if (this.mpId == null) p.deadT -= dt;   // multiplayer: espera a mensagem de respawn do host
       if (p.deadT <= 0) { p.alive = true; p.hp = HP; this.placePlayer(); if (this.cb.onPlayerRespawn) this.cb.onPlayerRespawn(); }
     } else if (p.hp < HP && this.time - p.lastHit > 4) p.hp = Math.min(HP, p.hp + 12 * dt);   // regenera depois de 4 s sem levar tiro
+    for (const u of this.units) {   // velocidade de cada unidade (suavizada): os bots miram à frente de quem se move
+      if (!u._pp) { u._pp = new THREE.Vector3().copy(u.pos); u.v = new THREE.Vector3(); }
+      const vx = (u.pos.x - u._pp.x) / dt, vz = (u.pos.z - u._pp.z) / dt;
+      if (Math.hypot(vx, vz) > 10) u.v.set(0, 0, 0);   // teleporte (respawn)
+      else { u.v.x += (vx - u.v.x) * 0.3; u.v.z += (vz - u.v.z) * 0.3; }
+      u._pp.copy(u.pos);
+    }
     for (const b of this.bots) b.update(dt, this.camPos);
   }
 }
