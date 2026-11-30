@@ -1,6 +1,7 @@
 // Dados dos capítulos/legiões. `model` = arquivo em public/models (gerado por tools/blender/export_lowpoly.py).
-const legion = (name, slug, motto, desc, primary, trim) =>
-  ({ name, model: `chaos_${slug}`, side: 'chaos', motto, desc, primary, trim });
+// model (opcional): modelo de herói do DoW no lugar do Chaos Marine comum (tools/dow/hero2glb.py -> chaos_lord / chaos_berserker / chaos_sorcerer)
+const legion = (name, slug, motto, desc, primary, trim, model = `chaos_${slug}`) =>
+  ({ name, model, side: 'chaos', motto, desc, primary, trim });
 
 // Space Marines leais: modelos reais do Dawn of War, um por capítulo, com brasões próprios (tools/blender/export_lowpoly.py ... loyal). Salamanders/Iron Hands/Black Templars: brasão pintado por tools/blender/paint_emblems.py.
 const loyal = (name, slug, motto, desc, primary, trim) =>
@@ -30,7 +31,7 @@ export const CHAPTERS = {
   blacktemplars: loyal('Black Templars', 'blacktemplars', 'Suffer Not the Unclean to Live',
     'Black crusaders beneath the templar cross, in endless holy war.', 0x141416, 0xe8e8e8),
   blacklegion: legion('Black Legion', 'blacklegion', 'Death to the False Emperor',
-    "Black armour with gold trim, beneath the Eye of Horus. Abaddon's Long War.", 0x1c1c21, 0xb88a1f),
+    "Black armour with gold trim, beneath the Eye of Horus. Abaddon's Long War.", 0x1c1c21, 0xb88a1f, 'chaos_lord'),
   alphalegion: legion('Alpha Legion', 'alphalegion', 'Hydra Dominatus',
     'The Hydra: infiltration, deception and a thousand faces.', 0x2f5d4a, 0x9aa7a0),
   wordbearers: legion('Word Bearers', 'wordbearers', 'Lorgar Aurelian',
@@ -42,9 +43,9 @@ export const CHAPTERS = {
   emperorschildren: legion("Emperor's Children", 'emperorschildren', 'Excess in All Things',
     'Corrupted perfection: purple and pink.', 0x7a2f86, 0xe0a9d4),
   worldeaters: legion('World Eaters', 'worldeaters', 'Blood for the Blood God',
-    "Khorne's frenzy, red and bronze.", 0x8a1c14, 0xb98a4a),
+    "Khorne's frenzy, red and bronze.", 0x8a1c14, 0xb98a4a, 'chaos_berserker'),
   deathguard: legion('Death Guard', 'deathguard', 'Death to the Living',
     "Rotten green and Nurgle's plague.", 0x6b7a3a, 0xb8a869),
   thousandsons: legion('Thousand Sons', 'thousandsons', 'All is Dust',
-    'Blue and gold: sorcerers of the Legion of Magnus the Red, masters of the Warp.', 0x2a5fc4, 0xdeb63e),
+    'Blue and gold: sorcerers of the Legion of Magnus the Red, masters of the Warp.', 0x2a5fc4, 0xdeb63e, 'chaos_sorcerer'),
 };

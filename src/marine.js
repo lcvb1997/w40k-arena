@@ -192,6 +192,135 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
   const hips = rig.find((e) => e.name === 'bip01');
   const hitDefs = HIT_DEFS.map((d) => ({ ...d, A: model.getObjectByName(d.a) || null, B: d.b ? model.getObjectByName(d.b) || null : null }));
   const _ha = new THREE.Vector3();
+  // --- Capa (Chaos Lord): PANO simulado. A malha 'lord_cloak' (tools/dow/hero2glb.py) vira partículas (Verlet) no espaço do MUNDO, ligadas
+  // por molas (aresta = estrutura, vértices opostos de triângulos vizinhos = dobra). A gola fica presa ao peito (spine2); o resto cai com a
+  // gravidade, atrasa quando o marine anda/gira e é empurrado para fora das pernas, braços e tronco (cápsulas que seguem os ossos).
+  const spine2E = rig.find((e) => e.name === 'bip01_spine2');
+  let cloth = null;
+  model.traverse((o) => { if (o.isMesh && !o.isSkinnedMesh && o.name === 'lord_cloak') cloth = o; });
+  const CL = { on: false, ready: false };
+  if (cloth && spine2E) {
+    cloth.geometry = cloth.geometry.clone();   // a geometria do .glb é compartilhada entre os clones
+    cloth.frustumCulled = false;
+    cloth.material.side = THREE.DoubleSide;
+    const { weld, pin } = cloth.userData, pa = cloth.geometry.attributes.position, ix = cloth.geometry.index.array;
+    const np = Math.max(...weld) + 1;
+    const rest = new Array(np).fill(null);
+    for (let v = 0; v < weld.length; v++) if (!rest[weld[v]]) rest[weld[v]] = new THREE.Vector3().fromBufferAttribute(pa, v);
+    const tris = [], edge = new Map();
+    for (let t = 0; t < ix.length; t += 3) {
+      const T = [weld[ix[t]], weld[ix[t + 1]], weld[ix[t + 2]]]; tris.push(T);
+      for (let k = 0; k < 3; k++) {
+        const a = T[k], b = T[(k + 1) % 3], c = T[(k + 2) % 3], key = Math.min(a, b) * np + Math.max(a, b);
+        if (!edge.has(key)) edge.set(key, { a, b, opp: [] });
+        edge.get(key).opp.push(c);
+      }
+    }
+    const cons = [], bends = [];
+    for (const e of edge.values()) {
+      cons.push({ a: e.a, b: e.b, l: rest[e.a].distanceTo(rest[e.b]) });
+      if (e.opp.length === 2 && e.opp[0] !== e.opp[1]) bends.push({ a: e.opp[0], b: e.opp[1], l: rest[e.opp[0]].distanceTo(rest[e.opp[1]]) });
+    }
+    const B = (n) => model.getObjectByName(n);
+    model.updateMatrixWorld(true);
+    const pinned = new Uint8Array(np); for (const i of pin) pinned[i] = 1;
+    const pinLocal = pin.map((i) => spine2E.bone.worldToLocal(rest[i].clone().applyMatrix4(model.matrixWorld)));
+    // forma de repouso: cada partícula tem um ALVO (a capa na pose de repouso presa ao corpo: parte de cima no peito, de baixo no quadril) que a puxa de volta
+    const pelvisB = B('bip01_pelvis') || spine2E.bone;
+    const locHi = rest.map((r) => spine2E.bone.worldToLocal(r.clone().applyMatrix4(model.matrixWorld)));
+    const locLo = rest.map((r) => pelvisB.worldToLocal(r.clone().applyMatrix4(model.matrixWorld)));
+    const upW = rest.map((r) => { const t = Math.max(0, Math.min(1, (r.y - 0.5) / 1.1)); return t * t * (3 - 2 * t); });
+    // colisores: cápsulas entre dois ossos (raio em m). Pernas, braços e tronco; a capa fica atrás.
+    const CAPS = [
+      ['bip01_pelvis', 'bip01_spine2', 0.27], ['bip01_spine2', 'bip01_neck', 0.28], ['bip01_neck', 'bip01_head', 0.2],
+      ['bip01_l_clavicle', 'bip01_l_upperarm', 0.17], ['bip01_r_clavicle', 'bip01_r_upperarm', 0.17],
+      ['bip01_l_thigh', 'bip01_l_calf', 0.21], ['bip01_l_calf', 'bip01_l_foot', 0.18], ['bip01_l_foot', 'bip01_l_toe0', 0.15],
+      ['bip01_r_thigh', 'bip01_r_calf', 0.21], ['bip01_r_calf', 'bip01_r_foot', 0.18], ['bip01_r_foot', 'bip01_r_toe0', 0.15],
+      // calcanhar e panturrilha: a bota sai ~0,3 m atrás do osso do pé; cápsulas deslocadas para trás (4º valor, m)
+      ['bip01_l_calf', 'bip01_l_foot', 0.19, 0.13], ['bip01_l_foot', 'bip01_l_toe0', 0.17, 0.14],
+      ['bip01_r_calf', 'bip01_r_foot', 0.19, 0.13], ['bip01_r_foot', 'bip01_r_toe0', 0.17, 0.14],
+      ['bip01_l_upperarm', 'bip01_l_forearm', 0.13], ['bip01_l_forearm', 'bip01_l_hand', 0.11],
+      ['bip01_r_upperarm', 'bip01_r_forearm', 0.13], ['bip01_r_forearm', 'bip01_r_hand', 0.11],
+    ].map(([a, b, r, ob = 0]) => ({ A: B(a), B: B(b), r: r + 0.03, ob, a: new THREE.Vector3(), b: new THREE.Vector3() })).filter((c) => c.A && c.B);
+    Object.assign(CL, {
+      on: true, np, rest, tris, cons, bends, weld, pin, pinned, pinLocal, caps: CAPS, locHi, locLo, upW, pelvisB, T: rest.map(() => new THREE.Vector3()),
+      P: rest.map(() => new THREE.Vector3()), Q: rest.map(() => new THREE.Vector3()), L: rest.map(() => new THREE.Vector3()), N: rest.map(() => new THREE.Vector3()),
+      pw: pin.map(() => new THREE.Vector3()), inv: new THREE.Matrix4(), org: new THREE.Vector3(),
+    });
+  }
+  const _kd = new THREE.Vector3(), _ke = new THREE.Vector3(), _kf = new THREE.Vector3(), _kfw = new THREE.Vector3();
+  const CLOTH_G = 11, CLOTH_DAMP = 0.985, CLOTH_ITER = 7, CLOTH_BEND = 0.3, CLOTH_VMAX = 0.1, CLOTH_BACK = -0.12, CLOTH_HEM = 0.1, CLOTH_SHAPE = 0.04, CLOTH_MAXDEV = 0.5;   // CLOTH_SHAPE: força de volta ao formato (por passo); MAXDEV: distância máxima ao alvo (m)   // gravidade (m/s²), amortecimento por passo de 1/60 s, iterações, rigidez da dobra
+  function cloakStep(dt, groundY) {
+    if (!CL.on || dt <= 0) return;
+    dt = Math.min(dt, 1 / 20);
+    root.updateMatrixWorld(true);
+    const { P, Q, np, cons, bends, pinned, pin } = CL;
+    for (let k = 0; k < pin.length; k++) CL.pw[k].copy(CL.pinLocal[k]).applyMatrix4(spine2E.bone.matrixWorld);
+    const fwd = _kfw.set(0, 0, 1).transformDirection(model.matrixWorld);   // frente do modelo no mundo
+    for (let i = 0; i < np; i++) CL.T[i].copy(CL.locLo[i]).applyMatrix4(CL.pelvisB.matrixWorld).lerp(_kd.copy(CL.locHi[i]).applyMatrix4(spine2E.bone.matrixWorld), CL.upW[i]).addScaledVector(fwd, -CLOTH_HEM * (1 - CL.upW[i]));   // a barra fica um pouco mais atrás, longe das botas
+    for (const c of CL.caps) { c.A.getWorldPosition(c.a); c.B.getWorldPosition(c.b); if (c.ob) { c.a.addScaledVector(fwd, -c.ob); c.b.addScaledVector(fwd, -c.ob); } }
+    CL.org.setFromMatrixPosition(model.matrixWorld);
+    if (!CL.ready || CL.pw[0].distanceToSquared(P[pin[0]]) > 4) {   // primeira vez ou teleporte
+      for (let i = 0; i < np; i++) P[i].copy(CL.T[i]);
+      for (let i = 0; i < np; i++) Q[i].copy(P[i]);
+      CL.ready = true;
+    }
+    const steps = Math.max(1, Math.round(dt * 60)), h = dt / steps;
+    for (let st = 0; st < steps; st++) {
+      for (let i = 0; i < np; i++) {
+        if (pinned[i]) continue;
+        _kd.copy(P[i]).sub(Q[i]).multiplyScalar(CLOTH_DAMP);
+        if (_kd.lengthSq() > CLOTH_VMAX * CLOTH_VMAX) _kd.setLength(CLOTH_VMAX);   // sem teletransporte através dos colisores (pulo/queda)
+        Q[i].copy(P[i]);
+        P[i].add(_kd); P[i].y -= CLOTH_G * h * h;
+        P[i].addScaledVector(_ke.copy(CL.T[i]).sub(P[i]), CLOTH_SHAPE);                                  // volta suave ao formato da capa
+        _ke.copy(P[i]).sub(CL.T[i]);
+        if (_ke.lengthSq() > CLOTH_MAXDEV * CLOTH_MAXDEV) P[i].copy(CL.T[i]).addScaledVector(_ke.setLength(CLOTH_MAXDEV), 1);   // nunca longe do alvo
+      }
+      for (let k = 0; k < pin.length; k++) { P[pin[k]].copy(CL.pw[k]); Q[pin[k]].copy(CL.pw[k]); }
+      for (let it = 0; it < CLOTH_ITER; it++) {
+        for (const c of cons) solve(P, c, pinned, 1);
+        for (const c of bends) solve(P, c, pinned, CLOTH_BEND);
+        for (let i = 0; i < np; i++) {   // colisão: sai de dentro das cápsulas e do chão
+          if (pinned[i]) continue;
+          const p = P[i];
+          for (const c of CL.caps) {
+            _ke.copy(c.b).sub(c.a);
+            const t = Math.max(0, Math.min(1, _kf.copy(p).sub(c.a).dot(_ke) / (_ke.lengthSq() || 1)));
+            _kf.copy(c.a).addScaledVector(_ke, t);          // ponto mais próximo no eixo
+            _kd.copy(p).sub(_kf);
+            const d = _kd.length();
+            if (d < c.r) p.copy(_kf).addScaledVector(d > 1e-5 ? _kd.multiplyScalar(1 / d) : _kd.set(0, 0, -1), c.r);
+          }
+          const dz = _kd.set(0, 0, 1).transformDirection(model.matrixWorld);   // frente do modelo no mundo
+          const d = _kf.copy(p).sub(CL.org).dot(dz);
+          if (d > CLOTH_BACK) p.addScaledVector(dz, CLOTH_BACK - d);        // a capa nunca passa para a frente do plano das costas (pulo: não enrola na cabeça)
+          if (p.y < groundY + 0.02) p.y = groundY + 0.02;
+        }
+      }
+    }
+    // para o espaço do modelo, normais por partícula (sem emenda nas costuras de UV) e escreve na geometria
+    CL.inv.copy(model.matrixWorld).invert();
+    for (let i = 0; i < np; i++) { CL.L[i].copy(P[i]).applyMatrix4(CL.inv); CL.N[i].set(0, 0, 0); }
+    for (const [a, b, c] of CL.tris) {
+      _kd.copy(CL.L[b]).sub(CL.L[a]); _ke.copy(CL.L[c]).sub(CL.L[a]); _kd.cross(_ke);
+      CL.N[a].add(_kd); CL.N[b].add(_kd); CL.N[c].add(_kd);
+    }
+    const pa = cloth.geometry.attributes.position, na = cloth.geometry.attributes.normal;
+    for (let v = 0; v < CL.weld.length; v++) {
+      const i = CL.weld[v], l = CL.L[i], n = CL.N[i].normalize();
+      pa.setXYZ(v, l.x, l.y, l.z); na.setXYZ(v, n.x, n.y, n.z);
+    }
+    pa.needsUpdate = na.needsUpdate = true;
+  }
+  function solve(P, c, pinned, k) {   // mola de distância (partículas presas não se movem)
+    const A = P[c.a], Bp = P[c.b], wa = pinned[c.a] ? 0 : 1, wb = pinned[c.b] ? 0 : 1, w = wa + wb;
+    if (!w) return;
+    _kd.copy(Bp).sub(A);
+    const d = _kd.length() || 1e-6, f = ((d - c.l) / d) * k / w;
+    A.addScaledVector(_kd, f * wa); Bp.addScaledVector(_kd, -f * wb);
+  }
+
   // --- recarga: grupos de ossos e medidas do braço esquerdo (no repouso, espaço do modelo sem espelho) ---
   const under = (e, anc) => { for (let q = e; q; q = q.parent) if (q === anc) return true; return false; };
   const byName = (n) => rig.find((e) => e.name === n);
@@ -247,7 +376,9 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
   const rHand = model.getObjectByName('bip01_r_hand');
   if (rHand) {
     model.updateMatrixWorld(true);
-    const relR = model.matrixWorld.clone().invert().multiply(rHand.matrixWorld);
+    // heróis do DoW (tools/dow/hero2glb.py): o repouso da mão difere do Chaos Marine, e SWORD_REST foi medida nele -> usa a mão de referência gravada no .glb
+    const ref = cache[key].scene.userData.handRef;
+    const relR = ref ? new THREE.Matrix4().fromArray(ref) : model.matrixWorld.clone().invert().multiply(rHand.matrixWorld);
     sword.matrixAutoUpdate = false;
     sword.matrix.copy(relR).invert().multiply(new THREE.Matrix4().makeScale(-1, 1, 1)).multiply(SWORD_REST);
     rHand.add(sword);
@@ -340,7 +471,7 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
     for (const e of handRG) e.A.premultiply(_qt);
   }
   function update(dt, st) {
-    if (s.die) return updateDead(dt, st);
+    if (s.die) { updateDead(dt, st); cloakStep(dt, st.groundY); return; }
     const target = gun === 'chainsword' ? 1 : 0;
     s.stW += Math.max(-dt / stanceT, Math.min(dt / stanceT, target - s.stW));   // sobe/desce linearmente até o alvo
     syncWeaponMeshes();
@@ -494,6 +625,7 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
       st.onMuzzle(mz, dir);
     }
 
+    cloakStep(dt, st.groundY);
     shadow.position.set(root.position.x, st.groundY + 0.03, root.position.z);
     shadow.scale.setScalar(1 - Math.min((root.position.y - st.groundY) / 5, 0.6));
   }

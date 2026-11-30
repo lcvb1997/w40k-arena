@@ -418,7 +418,7 @@ const net = new Net();
 const remotes = new RemotePlayers(battle, net, () => tags.clear());
 let mp = false, sendT = 0;
 battle.nameOf = (id) => (net.player(id) ? net.player(id).name : '');
-if (import.meta.env.DEV) window.__w40k = { net, remotes, battle, player, camera };   // só em dev: inspeção/teste
+if (import.meta.env.DEV) window.__w40k = { net, remotes, battle, player, camera, get marine() { return marine; } };   // só em dev: inspeção/teste
 const urlRoom = (new URLSearchParams(location.search).get('room') || '').toUpperCase().slice(0, 5);   // link de convite: ?room=CODIGO
 let roomOffered = false;
 $('lbCode').value = urlRoom;
