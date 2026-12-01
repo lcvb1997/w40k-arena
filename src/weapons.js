@@ -17,12 +17,12 @@ export const WEAPONS = {
   meltagun: {
     id: 'meltagun', name: 'Meltagun', kind: 'cone',
     desc: 'A heavy shotgun of fusion fire: a blast that melts everything in its path. Narrower and weaker than the multi-melta, but fires faster and runs hot for longer.',
-    dmg: 60, dmgFar: 20, head: 1, range: 6, maxRange: 14, cone: 11, rate: 1.5, heat: { shots: 7, lock: 2.5, delay: 1.0, cool: 4 }, moveMult: 1, zoom: true,
+    dmg: 40, dmgFar: 8, head: 1, range: 3, maxRange: 8, cone: 11, rate: 1.5, heat: { shots: 7, lock: 2.5, delay: 1.0, cool: 4 }, moveMult: 1, zoom: true,
   },
   multimelta: {
     id: 'multimelta', name: 'Multi-melta', kind: 'cone',
     desc: 'A twin-barrelled fusion cannon. A wider, far deadlier blast than the meltagun, but slow to cycle, quick to overheat and heavy to carry.',
-    dmg: 100, dmgFar: 40, head: 1, range: 8, maxRange: 18, cone: 16, rate: 1 / 1.6, heat: { shots: 4, lock: 3.5, delay: 2.2, cool: 5 }, moveMult: 0.7, zoom: true,
+    dmg: 70, dmgFar: 15, head: 1, range: 4, maxRange: 10, cone: 14, rate: 1 / 1.6, heat: { shots: 4, lock: 3.5, delay: 2.2, cool: 5 }, moveMult: 0.7, zoom: true,
   },
 };
 export const WEAPON_IDS = Object.keys(WEAPONS);
