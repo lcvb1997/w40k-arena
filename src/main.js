@@ -532,7 +532,9 @@ setSide('loyalist');
 select.select(chapterKey);
 const painterBtn = document.getElementById('painterBtn');   // botão desativado em index.html (Army Painter em pausa)
 if (painterBtn) painterBtn.onclick = () => { location.href = `painter.html?chapter=${chapterKey}`; };
-openName();   // primeiro o nome de usuário; depois a seleção de personagem
+// primeiro o nome de usuário; depois a seleção de personagem. Voltando de /loadout.html (?menu=1) com um nome válido salvo, vai direto à seleção.
+if (new URLSearchParams(location.search).get('menu') === '1' && username.length >= 3 && /^[A-Za-z0-9_.\-]+$/.test(username)) { show('nameScreen', false); enterMenu(); }
+else openName();
 const clock = new THREE.Clock();
 let t = 0, fpsAcc = 0, fpsN = 0;
 
