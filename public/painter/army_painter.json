@@ -1,0 +1,631 @@
+{
+"presets": {
+"Black Templars": {
+"Primary": [
+10,
+10,
+10
+],
+"Secondary": [
+250,
+250,
+250
+],
+"Trim": [
+10,
+10,
+10
+],
+"Weapons": [
+50,
+50,
+50
+],
+"Eyes": [
+200,
+0,
+30
+],
+"badge_name": "space_marine_race/blacktemplar",
+"banner_name": "space_marine_race/blacktemplar"
+},
+"Blood Angels": {
+"Primary": [
+200,
+0,
+20
+],
+"Secondary": [
+200,
+0,
+20
+],
+"Trim": [
+95,
+40,
+0
+],
+"Weapons": [
+20,
+20,
+20
+],
+"Eyes": [
+0,
+205,
+60
+],
+"badge_name": "space_marine_race/bloodangels",
+"banner_name": "space_marine_race/BloodAngels"
+},
+"Blood Ravens": {
+"Primary": [
+110,
+20,
+0
+],
+"Secondary": [
+160,
+134,
+97
+],
+"Trim": [
+55,
+42,
+42
+],
+"Weapons": [
+42,
+42,
+42
+],
+"Eyes": [
+28,
+188,
+0
+],
+"badge_name": "space_marine_race/bloodravens",
+"banner_name": "space_marine_race/BloodRavens"
+},
+"Dark Angels": {
+"Primary": [
+10,
+70,
+10
+],
+"Secondary": [
+13,
+90,
+13
+],
+"Trim": [
+160,
+140,
+90
+],
+"Weapons": [
+185,
+20,
+20
+],
+"Eyes": [
+185,
+20,
+20
+],
+"badge_name": "space_marine_race/darkangels",
+"banner_name": "space_marine_race/DarkAngels"
+},
+"Imperial Fists": {
+"Primary": [
+217,
+161,
+0
+],
+"Secondary": [
+255,
+200,
+0
+],
+"Trim": [
+141,
+13,
+26
+],
+"Weapons": [
+43,
+43,
+43
+],
+"Eyes": [
+90,
+250,
+0
+],
+"badge_name": "space_marine_race/imperialfists",
+"banner_name": "space_marine_race/ImperialFists"
+},
+"Iron Hands": {
+"Primary": [
+20,
+20,
+20
+],
+"Secondary": [
+20,
+20,
+20
+],
+"Trim": [
+141,
+141,
+141
+],
+"Weapons": [
+78,
+70,
+70
+],
+"Eyes": [
+200,
+0,
+30
+],
+"badge_name": "space_marine_race/ironhands",
+"banner_name": "space_marine_race/ironhands"
+},
+"Raven Guard": {
+"Primary": [
+20,
+20,
+20
+],
+"Secondary": [
+20,
+20,
+20
+],
+"Trim": [
+70,
+0,
+0
+],
+"Weapons": [
+50,
+50,
+50
+],
+"Eyes": [
+200,
+0,
+30
+],
+"badge_name": "space_marine_race/ravenguard",
+"banner_name": "space_marine_race/RavenGuard"
+},
+"Revilers": {
+"Primary": [
+95,
+100,
+118
+],
+"Secondary": [
+95,
+100,
+118
+],
+"Trim": [
+146,
+146,
+146
+],
+"Weapons": [
+165,
+161,
+146
+],
+"Eyes": [
+207,
+188,
+2
+],
+"badge_name": "space_marine_race/revilers",
+"banner_name": "space_marine_race/revilers"
+},
+"Salamanders": {
+"Primary": [
+30,
+122,
+24
+],
+"Secondary": [
+20,
+20,
+20
+],
+"Trim": [
+155,
+122,
+34
+],
+"Weapons": [
+157,
+153,
+145
+],
+"Eyes": [
+255,
+250,
+0
+],
+"badge_name": "space_marine_race/salamanders",
+"banner_name": "space_marine_race/salamanders"
+},
+"Space Wolves": {
+"Primary": [
+158,
+184,
+192
+],
+"Secondary": [
+255,
+190,
+0
+],
+"Trim": [
+65,
+59,
+47
+],
+"Weapons": [
+30,
+30,
+30
+],
+"Eyes": [
+200,
+0,
+30
+],
+"badge_name": "space_marine_race/spacewolves",
+"banner_name": "space_marine_race/SpaceWolves"
+},
+"Ultramarines": {
+"Primary": [
+30,
+95,
+180
+],
+"Secondary": [
+30,
+95,
+180
+],
+"Trim": [
+214,
+128,
+0
+],
+"Weapons": [
+185,
+9,
+9
+],
+"Eyes": [
+200,
+0,
+30
+],
+"badge_name": "space_marine_race/ultramarines",
+"banner_name": "space_marine_race/UltraMarine"
+},
+"White Scars": {
+"Primary": [
+195,
+195,
+195
+],
+"Secondary": [
+245,
+245,
+245
+],
+"Trim": [
+225,
+20,
+0
+],
+"Weapons": [
+25,
+25,
+25
+],
+"Eyes": [
+212,
+173,
+2
+],
+"badge_name": "space_marine_race/whitescars",
+"banner_name": "space_marine_race/WhiteScars"
+},
+"Alpha Legion": {
+"Primary": [
+0,
+31,
+46
+],
+"Secondary": [
+2,
+70,
+116
+],
+"Trim": [
+189,
+189,
+189
+],
+"Weapons": [
+125,
+125,
+125
+],
+"Eyes": [
+128,
+26,
+47
+],
+"badge_name": "chaos_marine_race/AlphaLegion",
+"banner_name": "chaos_marine_race/AlphaLegion"
+},
+"Black Legion": {
+"Primary": [
+42,
+42,
+42
+],
+"Secondary": [
+42,
+42,
+42
+],
+"Trim": [
+208,
+155,
+69
+],
+"Weapons": [
+100,
+100,
+100
+],
+"Eyes": [
+200,
+0,
+30
+],
+"badge_name": "chaos_marine_race/BlackLegion",
+"banner_name": "chaos_marine_race/BlackLegion"
+},
+"Death Guard": {
+"Primary": [
+120,
+132,
+108
+],
+"Secondary": [
+120,
+132,
+108
+],
+"Trim": [
+183,
+183,
+183
+],
+"Weapons": [
+211,
+84,
+62
+],
+"Eyes": [
+15,
+15,
+74
+],
+"badge_name": "chaos_marine_race/Nurgle",
+"banner_name": "chaos_marine_race/Nurgle"
+},
+"Emperor's Children": {
+"Primary": [
+33,
+33,
+33
+],
+"Secondary": [
+243,
+123,
+182
+],
+"Trim": [
+65,
+65,
+65
+],
+"Weapons": [
+42,
+42,
+42
+],
+"Eyes": [
+154,
+154,
+154
+],
+"badge_name": "chaos_marine_race/EmpororsChildren",
+"banner_name": "chaos_marine_race/EmperorsChildren"
+},
+"Iron Warriors": {
+"Primary": [
+141,
+141,
+141
+],
+"Secondary": [
+58,
+58,
+58
+],
+"Trim": [
+202,
+160,
+55
+],
+"Weapons": [
+205,
+150,
+68
+],
+"Eyes": [
+205,
+176,
+27
+],
+"badge_name": "chaos_marine_race/IronWarriors",
+"banner_name": "chaos_marine_race/IronWarriors"
+},
+"Night Lords": {
+"Primary": [
+24,
+26,
+68
+],
+"Secondary": [
+24,
+26,
+68
+],
+"Trim": [
+183,
+135,
+47
+],
+"Weapons": [
+100,
+100,
+100
+],
+"Eyes": [
+250,
+125,
+54
+],
+"badge_name": "chaos_marine_race/NightLords",
+"banner_name": "chaos_marine_race/NightLords"
+},
+"Word Bearers": {
+"Primary": [
+122,
+26,
+28
+],
+"Secondary": [
+122,
+26,
+28
+],
+"Trim": [
+208,
+208,
+208
+],
+"Weapons": [
+157,
+157,
+157
+],
+"Eyes": [
+84,
+132,
+2
+],
+"badge_name": "chaos_marine_race/WordBearers",
+"banner_name": "chaos_marine_race/WordBearers"
+},
+"World Eaters": {
+"Primary": [
+170,
+0,
+10
+],
+"Secondary": [
+170,
+0,
+10
+],
+"Trim": [
+202,
+173,
+47
+],
+"Weapons": [
+34,
+67,
+116
+],
+"Eyes": [
+58,
+148,
+16
+],
+"badge_name": "chaos_marine_race/WorldEaters",
+"banner_name": "chaos_marine_race/WorldEaters"
+}
+},
+"badges": [
+"chaos_marine_race/alphalegion",
+"chaos_marine_race/blacklegion",
+"chaos_marine_race/empororschildren",
+"chaos_marine_race/ironwarriors",
+"chaos_marine_race/nightlords",
+"chaos_marine_race/nurgle",
+"chaos_marine_race/wordbearers",
+"chaos_marine_race/worldeaters",
+"space_marine_race/blacktemplar",
+"space_marine_race/bloodangels",
+"space_marine_race/bloodravens",
+"space_marine_race/darkangels",
+"space_marine_race/imperialfists",
+"space_marine_race/ironhands",
+"space_marine_race/ravenguard",
+"space_marine_race/revilers",
+"space_marine_race/salamanders",
+"space_marine_race/spacewolves",
+"space_marine_race/ultramarines",
+"space_marine_race/whitescars"
+],
+"banners": [
+"chaos_marine_race/alphalegion",
+"chaos_marine_race/blacklegion",
+"chaos_marine_race/emperorschildren",
+"chaos_marine_race/ironwarriors",
+"chaos_marine_race/nightlords",
+"chaos_marine_race/nurgle",
+"chaos_marine_race/wordbearers",
+"chaos_marine_race/worldeaters",
+"space_marine_race/blacktemplar",
+"space_marine_race/bloodangels",
+"space_marine_race/bloodravens",
+"space_marine_race/darkangels",
+"space_marine_race/imperialfists",
+"space_marine_race/ironhands",
+"space_marine_race/ravenguard",
+"space_marine_race/revilers",
+"space_marine_race/salamanders",
+"space_marine_race/salamanders_2nd",
+"space_marine_race/spacewolves",
+"space_marine_race/ultramarine",
+"space_marine_race/vindicate",
+"space_marine_race/weapons",
+"space_marine_race/whitescars"
+]
+}

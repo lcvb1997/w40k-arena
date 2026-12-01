@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { psxMaterial } from './psx.js';
 import { reloadTarget, reloadWeights, solveTwoBone } from './reload.js';
+import { buildPainted, defaultScheme, chapterOfModel } from './painter.js';
 // customizador desativado por enquanto: import { applyLoadout } from './custom.js';
 
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -76,12 +77,13 @@ export async function loadMarines(keys) {
 }
 
 // Materiais estilo PS1 mantendo a textura pintada (filtro Nearest) e a cor.
-function psxify(root, tint) {
+function psxify(root, tint, painted = null) {
   root.traverse((o) => {
     if (!o.isMesh) return;
     const old = o.material;
     let map = old.map || null;
     if (map && tint) map = tintTexture(map, tint);
+    if (map && painted?.has(map)) map = painted.get(map);
     if (map) { map.magFilter = map.minFilter = THREE.NearestFilter; map.generateMipmaps = false; map.needsUpdate = true; }
     o.material = psxMaterial({ color: old.color.clone(), map });
     o.frustumCulled = false; // SkinnedMesh: bounding box do repouso não vale na pose animada
@@ -164,10 +166,12 @@ export const HIT_DEFS = [
 
 // Cria um marine animado. Pés em y = 0, olhando para +Z.
 // loadout (opcional, só marines leais): customização de peças/cores/brasão, ver src/custom.js. Mude depois com marine.setLoadout(lo).
-export function createMarine(key, tint = null, loadout = null, weapon = 'bolter') {
+// paint (opcional): esquema do Army Painter ({Primary,Secondary,Trim,Weapons,Eyes}), ver src/painter.js; null = visual original.
+export function createMarine(key, tint = null, loadout = null, weapon = 'bolter', paint = null) {
   const root = new THREE.Group();
   const model = cloneSkinned(cache[key].scene);
-  psxify(model, tint);
+  const chapter = paint ? chapterOfModel(key) : null, base = chapter ? defaultScheme(chapter) : null;
+  psxify(model, tint, base ? buildPainted(model, paint, base, key) : null);
   // if (loadout) applyLoadout(model, loadout);   // customizador desativado
   root.add(model);
   model.updateMatrixWorld(true);

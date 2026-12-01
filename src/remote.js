@@ -15,7 +15,7 @@ class RemoteUnit {
     this.battle = battle; this.id = info.id; this.name = info.name; this.isPlayer = false; this.isRemote = true;
     this.team = ch.side === 'loyalist' ? 'loyal' : 'chaos';
     this.alive = true; this.hp = 100; this.hits = new Map();
-    this.marine = createMarine(ch.model);
+    this.marine = createMarine(ch.model, null, null, 'bolter', info.paint || null);
     this.pos = new THREE.Vector3(); this.facing = 0; this.got = false;
     this.tgt = { x: 0, y: 0, z: 0, f: 0 };
     this.st = { speed: 0, moveRel: 0, grounded: true, groundY: 0, firing: false, ads: false, reload: -1, aim: null };

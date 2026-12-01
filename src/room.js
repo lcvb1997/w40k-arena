@@ -3,11 +3,12 @@
 // Cliente -> sala: join{name,chapter} | set{chapter?,ready?} | start (só o host) | join_match | leave_match | st{...estado}
 // Sala -> cliente: welcome{id} | lobby{phase,host,players[]} | start | st{id,...} | gone{id} | err{msg}
 import { CHAPTERS } from './chapters.js';
+import { sanitizeScheme } from './paint_wire.js';
 const HP = 100, RESPAWN_MS = 4000, REGEN_DELAY = 4000, REGEN = 12, MAX_DMG = 60, ASSIST_MS = 10000;   // mesmos números do Battle (regenera 12/s após 4 s sem dano)
 const teamOf = (chapter) => (CHAPTERS[chapter]?.side === 'chaos' ? 'chaos' : 'loyal');
 const cleanName = (s) => String(s || '').replace(/[^A-Za-z0-9_.\-]/g, '').slice(0, 16);
 const cleanKey = (s) => String(s || '').replace(/[^a-z_]/g, '').slice(0, 24);
-const pub = (p) => ({ id: p.id, name: p.name, chapter: p.chapter, ready: p.ready, inMatch: p.inMatch });
+const pub = (p) => ({ id: p.id, name: p.name, chapter: p.chapter, ready: p.ready, inMatch: p.inMatch, paint: p.paint || null });
 
 export class Room {
   constructor({ max = 16, goal = 50 } = {}) {
@@ -91,7 +92,7 @@ export class Room {
           if (name.length < 3) return conn.send({ t: 'err', msg: 'Invalid name' });
           if (room.players.size >= room.max) return conn.send({ t: 'err', msg: 'Room is full' });
           if ([...room.players.values()].some((p) => p.name.toLowerCase() === name.toLowerCase())) return conn.send({ t: 'err', msg: 'Name already in use' });
-          me = { id: room.nextId++, conn, name, chapter: cleanKey(m.chapter) || 'ultramarines', ready: false, inMatch: false, team: 'loyal', hp: HP, alive: true, lastHit: 0, hpAt: 0, hits: new Map() };
+          me = { id: room.nextId++, conn, name, chapter: cleanKey(m.chapter) || 'ultramarines', paint: sanitizeScheme(m.paint), ready: false, inMatch: false, team: 'loyal', hp: HP, alive: true, lastHit: 0, hpAt: 0, hits: new Map() };
           me.team = teamOf(me.chapter);
           room.players.set(me.id, me);
           conn.send({ t: 'welcome', id: me.id });
@@ -100,7 +101,7 @@ export class Room {
           return;
         }
         if (m.t === 'set') {
-          if (typeof m.chapter === 'string' && !me.inMatch) { me.chapter = cleanKey(m.chapter) || me.chapter; me.team = teamOf(me.chapter); }
+          if (typeof m.chapter === 'string' && !me.inMatch) { me.chapter = cleanKey(m.chapter) || me.chapter; me.team = teamOf(me.chapter); me.paint = sanitizeScheme(m.paint); }
           if (typeof m.ready === 'boolean') me.ready = m.ready;
           if (m.ready === true && room.phase === 'lobby') { room.broadcastLobby(); return room.checkAllReady(); }
           room.broadcastLobby();

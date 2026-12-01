@@ -14,6 +14,7 @@ import { NameTags } from './nametags.js';
 import { Net } from './net.js';
 import { RemotePlayers, SEND_HZ } from './remote.js';
 import { initAudio, playHit, playKill, playShot, playReload, playStep, playJump, playLand, playVoice, playVoiceAt, voiceBusy, playMusic, stopMusic, chainswordOn, chainswordOff, chainswordRev, playChainswordHit, playBolterDraw } from './audio.js';
+import { loadPainter, activeScheme, paintWire, chapterOfModel } from './painter.js';
 
 const RES_H = 720; // altura interna (antes 288 = pixelado demais)
 
@@ -118,7 +119,7 @@ let marine = null;
 function setChapter(key) {
   chapterKey = key;
   if (marine) { scene.remove(marine.root); scene.remove(marine.shadow); }
-  marine = createMarine(CHAPTERS[key].model);
+  marine = createMarine(CHAPTERS[key].model, null, null, 'bolter', activeScheme(key));
   scene.add(marine.root, marine.shadow);
   document.getElementById('hudChapter').textContent = CHAPTERS[key].name;
 }
@@ -130,7 +131,7 @@ let select = null; // HeroSelect (criado depois do carregamento dos modelos)
 function show(id, on) { $(id).classList.toggle('show', on); }
 function describe(key, ch) {
   chapterKey = key;
-  if (typeof net !== 'undefined' && net.connected && !mp) net.send({ t: 'set', chapter: key });
+  if (typeof net !== 'undefined' && net.connected && !mp) net.send({ t: 'set', chapter: key, paint: paintWire(key) });
   $('selName').textContent = ch.name;
   $('selMotto').textContent = `“${ch.motto}”`;
   $('selDesc').textContent = ch.desc;
@@ -490,10 +491,12 @@ $('lbStart').addEventListener('click', () => net.send({ t: net.lobby.phase === '
 $('lbClose').addEventListener('click', () => { net.close(); remotes.clear(); mp = false; lobbyShow(false); lobbyRender(); });
 
 // ---------- Loop ----------
-await loadMarines(Object.values(CHAPTERS).map((c) => c.model));
-select = new HeroSelect(scene, camera, canvas, CHAPTERS, (ch) => createMarine(ch.model), { onSelect: describe, onConfirm: () => { if (!net.connected) startPlay(); }, env });
+await Promise.all([loadPainter(), loadMarines(Object.values(CHAPTERS).map((c) => c.model))]);
+select = new HeroSelect(scene, camera, canvas, CHAPTERS, (ch) => createMarine(ch.model, null, null, 'bolter', activeScheme(chapterOfModel(ch.model))), { onSelect: describe, onConfirm: () => { if (!net.connected) startPlay(); }, env });
 setSide('loyalist');
 select.select(chapterKey);
+const painterBtn = document.getElementById('painterBtn');   // botão desativado em index.html (Army Painter em pausa)
+if (painterBtn) painterBtn.onclick = () => { location.href = `painter.html?chapter=${chapterKey}`; };
 openName();   // primeiro o nome de usuário; depois a seleção de personagem
 const clock = new THREE.Clock();
 let t = 0, fpsAcc = 0, fpsN = 0;
