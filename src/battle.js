@@ -72,7 +72,6 @@ function pushOut(world, p, r) {
   p.x = THREE.MathUtils.clamp(p.x, -b, b); p.z = THREE.MathUtils.clamp(p.z, -b, b);
 }
 
-const TEST_DUMMY = false;   // depuração de hitbox: adiciona um inimigo parado na partida (mude para false para remover)
 
 // IA dos bots. Cada bot tem personalidade própria (skill = mira/reação, aggr = distância preferida, flank = lado por onde contorna)
 // e age assim: enxerga (linha de visão) -> escolhe alvo -> reage (tempo de reação) -> atira em rajadas com mira preditiva e pente de
@@ -81,6 +80,25 @@ const TEST_DUMMY = false;   // depuração de hitbox: adiciona um inimigo parado
 const MAG = 30, RELOAD = 2.4;   // mesmo pente e tempo de recarga do jogador
 const VIEW = 50;                // alcance de visão
 const BULLET_SPEED = 95;        // = SPEED de projectiles.js (usado para mirar à frente de quem se move)
+
+// barra de vida do alvo de treino (sprite que olha para a câmera; só redesenha quando o valor muda)
+function makeHpBar(scene) {
+  const cv = document.createElement('canvas'); cv.width = 64; cv.height = 8;
+  const tex = new THREE.CanvasTexture(cv); tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false;
+  const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, fog: false, depthWrite: false })); spr.scale.set(1.4, 0.175, 1); spr.visible = false; scene.add(spr);
+  let last = -1;
+  return {
+    spr,
+    set(hp, max, pos) {
+      spr.visible = true; spr.position.set(pos.x, 2.5, pos.z);
+      const v = Math.round(Math.max(0, hp)); if (v === last) return; last = v;
+      const g = cv.getContext('2d'), f = Math.max(0, hp) / max;
+      g.fillStyle = '#000'; g.fillRect(0, 0, 64, 8); g.fillStyle = '#3a0d0d'; g.fillRect(1, 1, 62, 6);
+      g.fillStyle = f > 0.5 ? '#4ec04e' : f > 0.25 ? '#e0b030' : '#d03030'; g.fillRect(1, 1, Math.round(62 * f), 6); tex.needsUpdate = true;
+    },
+    dispose() { scene.remove(spr); spr.material.map.dispose(); spr.material.dispose(); },
+  };
+}
 
 class Bot {
   constructor(battle, team, modelKey, name, idx = 0) {
@@ -105,7 +123,7 @@ class Bot {
     battle.scene.add(this.marine.root, this.marine.shadow);
   }
 
-  dispose() { this.battle.scene.remove(this.marine.root); this.battle.scene.remove(this.marine.shadow); }
+  dispose() { this.battle.scene.remove(this.marine.root); this.battle.scene.remove(this.marine.shadow); this.bar?.dispose(); }
 
   respawn() {
     if (this.home) this.pos.copy(this.home); else this.battle.place(this, this.team);
@@ -199,12 +217,15 @@ class Bot {
     const b = this.battle, m = this.marine;
     if (!this.alive) {
       this.deadT -= dt;
+      if (this.bar) this.bar.spr.visible = false;
       if (this.deadT <= 0) this.respawn();
       m.root.position.copy(this.pos);
       this.render(dt, cam, 0, 0, false);
       return;
     }
     if (this.home) {   // bot de teste parado: não pensa, não anda, não atira
+      if (this.hp < HP && b.time - this.lastHit > 3) this.hp = Math.min(HP, this.hp + 25 * dt);   // alvo de treino: recupera a vida sozinho
+      this.bar?.set(this.hp, HP, this.pos);
       m.root.position.copy(this.pos); m.root.rotation.y = this.facing;
       this.render(dt, cam, 0, 0, false);
       return;
@@ -368,7 +389,8 @@ export class Battle {
   // direção do olhar ao nascer: o Imperium nasce ao sul olhando o norte, o Chaos o contrário
   get spawnYaw() { return this.playerTeam === 'chaos' ? Math.PI : 0; }
 
-  start(playerTeam, playerName = 'Player', withBots = true) {   // withBots: false no multiplayer (os outros times são jogadores reais)
+  // withBots: false no multiplayer (os outros times são jogadores reais). target: { x, z, model, name } = alvo de treino, um soldado PARADO (não pensa, não anda, não atira) virado para o jogador
+  start(playerTeam, playerName = 'Player', withBots = true, target = null) {
     this.dispose();
     this.playerTeam = playerTeam;
     this.playerUnit.name = playerName;
@@ -390,13 +412,11 @@ export class Battle {
         this.units.push(bot); this.bots.push(bot);
       }
     }
-    if (TEST_DUMMY) {   // bot de teste de hitbox: inimigo parado, 12 m à frente do jogador, virado para ele
+    if (target) {   // do time inimigo do jogador (leva dano de todas as armas), com o modelo pedido; revive no mesmo lugar depois de RESPAWN s
       const et = playerTeam === 'loyal' ? 'chaos' : 'loyal';
-      const model = Object.values(CHAPTERS).find((c) => c.side === (et === 'loyal' ? 'loyalist' : 'chaos')).model;
-      const d = new Bot(this, et, model, 'Parado');
-      const yaw = this.spawnYaw;
-      d.home = new THREE.Vector3(this.player.pos.x + Math.sin(yaw) * 12, 0, this.player.pos.z + Math.cos(yaw) * 12);
-      d.pos.copy(d.home); d.facing = yaw + Math.PI;
+      const d = new Bot(this, et, target.model, target.name || 'Target');
+      d.home = new THREE.Vector3(target.x, 0, target.z); d.bar = makeHpBar(this.scene);
+      d.pos.copy(d.home); d.facing = Math.atan2(this.player.pos.x - target.x, this.player.pos.z - target.z);
       this.units.push(d); this.bots.push(d);
     }
   }

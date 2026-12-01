@@ -12,7 +12,8 @@ const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls)
 const PREVIEW_KEY = 'w40k_loadout_chapter';
 let chapterKey = 'ultramarines';
 try { const k = sessionStorage.getItem(PREVIEW_KEY); if (CHAPTERS[k]) chapterKey = k; } catch { /* sem sessionStorage */ }
-let weaponId = loadWeaponChoice();
+let weaponId = loadWeaponChoice();   // arma em exibição
+let savedId = weaponId;               // arma gravada (a que o jogo usa no próximo spawn)
 
 await Promise.all([loadMarines([CHAPTERS[chapterKey].model]), loadWeaponAssets()]);
 $('load').remove();
@@ -126,7 +127,7 @@ sel.onchange = async () => {
 
 const cards = {};
 for (const id of WEAPON_IDS) {
-  const w = WEAPONS[id], b = el('button', 'card', `<b>${w.name}</b><span>${w.desc}</span>`);
+  const w = WEAPONS[id], b = el('button', 'card', `<b>${w.name}<i class="tag">Saved</i></b><span>${w.desc}</span>`);
   b.onclick = () => { wake(); choose(id); };
   $('cards').appendChild(b); cards[id] = b;
 }
@@ -136,17 +137,27 @@ function renderStats() {
 }
 let toastT = 0;
 function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2600); }
-function applyWeapon(announce) {
+function applyWeapon() {
   const ok = marine.setPrimary(weaponId);
-  for (const id of WEAPON_IDS) cards[id].classList.toggle('on', id === weaponId);
-  $('note').textContent = ok ? '' : 'No model for this weapon on this armour yet: showing the bolter.';
-  renderStats(); resetTest();
-  if (announce) toast(`${WEAPONS[weaponId].name} equipped. Takes effect on your next spawn.`);
+  for (const id of WEAPON_IDS) { cards[id].classList.toggle('on', id === weaponId); cards[id].classList.toggle('saved', id === savedId); }
+  $('note').textContent = (ok ? '' : 'No model for this weapon on this armour yet: showing the bolter. ') + (weaponId !== savedId ? 'Not saved yet: press “Save loadout” to use it in battle.' : '');
+  renderStats(); resetTest(); refreshSave();
 }
+// clicar num cartão só mostra a arma; quem grava é o botão "Save loadout"
 function choose(id) {
   if (id === weaponId) return;
-  weaponId = id; saveWeaponChoice(id); applyWeapon(true);
+  weaponId = id; applyWeapon();
 }
+const saveBtn = $('save');
+function refreshSave() {
+  const dirty = weaponId !== savedId;
+  saveBtn.disabled = !dirty; saveBtn.classList.toggle('dirty', dirty); saveBtn.textContent = dirty ? 'Save loadout' : 'Saved ✓';
+}
+saveBtn.onclick = () => {
+  if (weaponId === savedId || !saveWeaponChoice(weaponId)) return;
+  savedId = weaponId; applyWeapon();
+  toast(`${WEAPONS[weaponId].name} saved. It takes effect on your next spawn (in multiplayer, when you join a room).`);
+};
 
 // botão "Testar disparo" e barra de espaço
 const press = () => { wake(); holding = true; };
