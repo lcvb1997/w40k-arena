@@ -64,7 +64,10 @@ The included GitHub Actions workflow (`.github/workflows/pages.yml`) builds and 
 ## Project structure
 
 ```
-index.html        UI, menus and styles
+index.html        Username page (first screen)
+select.html       Character select, match UI and lobby (the game)
+loadout.html      Primary weapon choice (preview, specs, test fire)
+src/name_page.js  Username page logic
 src/main.js       Game loop, input, lobby UI
 src/battle.js     Match rules, bots, scoring, respawns
 src/select.js     Hero select screen

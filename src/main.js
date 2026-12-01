@@ -17,6 +17,13 @@ import { RemotePlayers, SEND_HZ } from './remote.js';
 import { initAudio, playHit, playKill, playShot, playReload, playStep, playJump, playLand, playVoice, playVoiceAt, voiceBusy, playMusic, stopMusic, chainswordOn, chainswordOff, chainswordRev, playChainswordHit, playBolterDraw, playMeltagun, playMultimelta, playMeltaImpact, preloadMelta } from './audio.js';
 import { loadPainter, activeScheme, paintWire, chapterOfModel } from './painter.js';
 
+// O nome de usuário vem da página index.html: sem nome válido salvo, volta para lá antes de carregar qualquer coisa (levando o convite ?room=, se houver).
+const validName = (v) => v.length >= 3 && /^[A-Za-z0-9_.\-]+$/.test(v);
+{
+  let saved = ''; try { saved = localStorage.getItem('w40k_name') || ''; } catch { /* sem localStorage */ }
+  if (!validName(saved)) { location.replace(`./index.html${location.search ? `?next=${encodeURIComponent(location.search)}` : ''}`); await new Promise(() => {}); }
+}
+
 const RES_H = 720; // altura interna (antes 288 = pixelado demais)
 
 const canvas = document.getElementById('c');
@@ -151,28 +158,7 @@ function describe(key, ch) {
   $('selName').className = ch.side;
 }
 // ---- tela de nome de usuário (vem antes da seleção de personagem) ----
-function openName() {
-  state = 'name'; playMusic('menu', { gain: 0.5, loop: true });
-  select.show(false);
-  show('menu', false); show('result', false); show('nameScreen', true);
-  $('score').classList.remove('show'); $('hp').classList.remove('show'); $('dead').classList.remove('show');
-  $('hud').classList.remove('show'); $('cross').classList.remove('show'); $('ammo').classList.remove('show');
-  $('nameErr').textContent = ''; $('nameInput').value = username;
-  setTimeout(() => { $('nameInput').focus(); $('nameInput').select(); }, 0);
-}
-function confirmName() {
-  const v = $('nameInput').value.trim();
-  if (v.length < 3) { $('nameErr').textContent = 'At least 3 characters'; return; }
-  if (!/^[A-Za-z0-9_.\-]+$/.test(v)) { $('nameErr').textContent = 'Only letters, numbers, _ - .'; return; }
-  username = v;
-  try { localStorage.setItem('w40k_name', v); } catch {}
-  show('nameScreen', false);
-  $('nameInput').blur();
-  enterMenu();
-}
-$('nameOk').addEventListener('click', confirmName);
-$('nameInput').addEventListener('keydown', (e) => { e.stopPropagation(); if (e.code === 'Enter' || e.code === 'NumpadEnter') confirmName(); });
-$('nameBtn').addEventListener('click', () => { if (state === 'menu') openName(); });
+$('nameBtn').addEventListener('click', () => { if (state === 'menu') location.href = './index.html'; });   // trocar o nome: volta para a página do nome
 function enterMenu() {
   if (mp) { net.send({ t: 'leave_match' }); mp = false; remotes.clear(); }
   state = 'menu'; playMusic('menu', { gain: 0.5, loop: true });
@@ -532,10 +518,7 @@ setSide('loyalist');
 select.select(chapterKey);
 const painterBtn = document.getElementById('painterBtn');   // botão desativado em index.html (Army Painter em pausa)
 if (painterBtn) painterBtn.onclick = () => { location.href = `painter.html?chapter=${chapterKey}`; };
-// primeiro o nome de usuário; depois a seleção de personagem. Voltando de /loadout.html (?menu=1, ou vindo dela pela referência da página) com um nome válido salvo, vai direto à seleção.
-const fromLoadout = new URLSearchParams(location.search).get('menu') === '1' || /\/loadout\.html/.test(document.referrer);
-if (fromLoadout && username.length >= 3 && /^[A-Za-z0-9_.\-]+$/.test(username)) { show('nameScreen', false); enterMenu(); }
-else openName();
+enterMenu();   // a seleção de personagem é a primeira tela desta página (o nome já foi pedido em index.html)
 const clock = new THREE.Clock();
 let t = 0, fpsAcc = 0, fpsN = 0;
 
