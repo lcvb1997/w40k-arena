@@ -111,7 +111,7 @@ function coneBlast(origin) {
   if (_bd.length() < 2) camera.getWorldDirection(_bd);   // alvo colado no cano: usa a direção da câmera
   _bd.normalize();
   const r = projectiles.coneBlast(origin, _bd, WEAPONS[primary], battle.playerTeam || 'player', battle.playerUnit);
-  wfx.fireBlast(primary, origin, r.to, r.hit, r.normal);
+  wfx.fireBlast(primary, origin, r.to, r.hit, r.normal, CHAPTERS[chapterKey].side !== 'loyalist');
   if (r.hit) playMeltaImpact(0);
   if (mp) { const q = (v) => Math.round(v * 1000) / 1000; net.send({ t: 'bl', b: blastSeq, o: [q(origin.x), q(origin.y), q(origin.z)], d: [q(_bd.x), q(_bd.y), q(_bd.z)] }); }   // os outros jogadores veem e ouvem o estrondo; a sala valida
 }
@@ -131,7 +131,10 @@ resize();
 let state = 'name'; // name | menu | play | over
 let username = '';
 try { username = localStorage.getItem('w40k_name') || ''; } catch {}
+const PREVIEW_KEY = 'w40k_loadout_chapter';   // o mesmo que o loadout usa: voltar do loadout reabre o personagem que estava lá
 let chapterKey = 'ultramarines';
+try { const k = sessionStorage.getItem(PREVIEW_KEY); if (CHAPTERS[k]) chapterKey = k; } catch { /* sem sessionStorage */ }
+const startKey = chapterKey;   // capítulo com que a página abre (o do loadout, se houver)
 let marine = null;
 
 // marine jogável: criado só ao entrar na batalha (no menu quem aparece são os marines do seletor)
@@ -151,6 +154,7 @@ let select = null; // HeroSelect (criado depois do carregamento dos modelos)
 function show(id, on) { $(id).classList.toggle('show', on); }
 function describe(key, ch) {
   chapterKey = key;
+  try { sessionStorage.setItem(PREVIEW_KEY, key); } catch { /* ok */ }
   if (typeof net !== 'undefined' && net.connected && !mp) net.send({ t: 'set', chapter: key, paint: paintWire(key), weapon: loadWeaponChoice() });
   $('selName').textContent = ch.name;
   $('selMotto').textContent = `“${ch.motto}”`;
@@ -514,8 +518,9 @@ $('lbClose').addEventListener('click', () => { net.close(); remotes.clear(); mp 
 // ---------- Loop ----------
 await Promise.all([loadPainter(), loadWeaponAssets(), loadMarines(Object.values(CHAPTERS).map((c) => c.model))]);
 select = new HeroSelect(scene, camera, canvas, CHAPTERS, (ch) => createMarine(ch.model, null, null, 'bolter', activeScheme(chapterOfModel(ch.model))), { onSelect: describe, onConfirm: () => { if (!net.connected) startPlay(); }, env });
-setSide('loyalist');
-select.select(chapterKey);
+// o construtor do HeroSelect já disparou onSelect com o 1º marine: reaplica o capítulo guardado (do loadout)
+setSide(CHAPTERS[startKey].side === 'loyalist' ? 'loyalist' : 'chaos');
+select.select(startKey);
 const painterBtn = document.getElementById('painterBtn');   // botão desativado em index.html (Army Painter em pausa)
 if (painterBtn) painterBtn.onclick = () => { location.href = `painter.html?chapter=${chapterKey}`; };
 enterMenu();   // a seleção de personagem é a primeira tela desta página (o nome já foi pedido em index.html)

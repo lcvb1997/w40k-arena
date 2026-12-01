@@ -78,7 +78,7 @@ const st = {
   },
   onMuzzle() {   // a arma já está na pose de tiro: o estrondo sai agora
     const w = WEAPONS[weaponId];
-    if (w.kind === 'cone') { aimTarget(WEAPONS[weaponId].maxRange); fx.fireBlast(weaponId, _from, _to, true, _n); playMeltaImpact(0); }
+    if (w.kind === 'cone') { aimTarget(WEAPONS[weaponId].maxRange); fx.fireBlast(weaponId, _from, _to, true, _n, isChaos()); playMeltaImpact(0); }
   },
 };
 

@@ -87,7 +87,7 @@ export class RemotePlayers {
     const cam = this.battle.camPos, dist = cam ? Math.hypot(o.x - cam.x, o.z - cam.z) : 0;
     if (dist > 140) return;   // longe demais para ver/ouvir
     const r = this.battle.projectiles.blastEnd(o, d, w);
-    wfx.fireBlast(m.w, o, r.to, r.hit, r.normal);
+    wfx.fireBlast(m.w, o, r.to, r.hit, r.normal, u.team === 'chaos');
     (m.w === 'multimelta' ? playMultimelta : playMeltagun)(dist);
     if (r.hit) playMeltaImpact(dist);
   }

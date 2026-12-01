@@ -12,6 +12,12 @@ function tex(name) {
   return texCache[name];
 }
 const ORANGE = new THREE.Color(1.0, 0.5, 0.12), HOT = new THREE.Color(1.0, 0.85, 0.55), WHITE = new THREE.Color(1, 1, 1);
+// Paleta por lado: Imperium = fogo amarelo-alaranjado (a textura do DoW é plasma roxo; a versão em cinza fire_puff4_o é tingida); Caos = plasma roxo original
+const PAL = {
+  loyal: { puff: 'fire_puff4_o', main: ORANGE, hot: HOT, glow: ORANGE, light: 0xff9a28 },
+  chaos: { puff: 'fire_puff4', main: new THREE.Color(1, 1, 1), hot: new THREE.Color(0.85, 0.6, 1.0), glow: new THREE.Color(0.62, 0.3, 1.0), light: 0x9a4cff },
+};
+let pal = PAL.loyal;
 const add = (map, color = WHITE, opacity = 1) => ({ map, color, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
 const _d = new THREE.Vector3(), _m = new THREE.Vector3(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s1 = new THREE.Vector3(), _s2 = new THREE.Vector3();
 const _down = new THREE.Vector3(0, -1, 0), _zero = new THREE.Vector3();
@@ -44,12 +50,12 @@ export class WeaponFx {
   sparks(pos, normal, n, speed = 4) {
     for (let i = 0; i < n; i++) {
       _m.set(Math.random() - 0.5, Math.random() - 0.2, Math.random() - 0.5).addScaledVector(normal, 1.2).normalize().multiplyScalar(speed * (0.4 + Math.random()));
-      this._emit('spark03', Math.random() < 0.5 ? HOT : ORANGE, pos, _m, 0.07 + Math.random() * 0.06, 0.25 + Math.random() * 0.4, { g: 7 });
+      this._emit('spark03', Math.random() < 0.5 ? pal.hot : pal.main, pos, _m, 0.07 + Math.random() * 0.06, 0.25 + Math.random() * 0.4, { g: 7 });
     }
   }
   puff(pos, normal, size = 0.5) {   // bolha de fogo que sobe
     _m.set((Math.random() - 0.5) * 0.6, 0.6 + Math.random() * 0.8, (Math.random() - 0.5) * 0.6).addScaledVector(normal, 0.5);
-    this._emit('fire_puff4', ORANGE, pos, _m, size, 0.5 + Math.random() * 0.3, { grow: size * 1.4, opacity: 0.8 });
+    this._emit(pal.puff, pal.main, pos, _m, size, 0.5 + Math.random() * 0.3, { grow: size * 1.4, opacity: 0.8 });
   }
 
   // vapor saindo do cano enquanto a arma está superaquecida e ventilando (chame a cada quadro; on=false zera)
@@ -64,25 +70,25 @@ export class WeaponFx {
   }
 
   // Um tiro de meltagun ('meltagun') ou de multi-melta ('multimelta'): `from` = boca do cano, `to` = fim do alcance visual, hit/normal = onde bate (chão, parede, alvo)
-  fireBlast(id, from, to, hit, normal) {
-    const P = BLAST[id] || BLAST.meltagun;
+  fireBlast(id, from, to, hit, normal, chaos = false) {
+    const P = BLAST[id] || BLAST.meltagun; pal = chaos ? PAL.chaos : PAL.loyal;
     _d.subVectors(to, from); const len = Math.max(1, _d.length()); _d.divideScalar(len);
     const side = _s1.set(0, 1, 0).cross(_d); if (side.lengthSq() < 1e-4) side.set(1, 0, 0); side.normalize();
     const up = _s2.crossVectors(_d, side).normalize();
     this.cone.position.copy(from); this.cone.quaternion.copy(_q.setFromUnitVectors(_down, _d));
     this.coneLen = len; this.coneLife = P.life; this.coneT = P.life; this.coneRatio = P.spread; this.cone.visible = true;
-    this.cone.material.color.copy(id === 'multimelta' ? HOT : ORANGE);
+    this.cone.material.map = tex(pal.puff); this.cone.material.color.copy(id === 'multimelta' ? pal.hot : pal.main); this.light.color.setHex(pal.light); this.flash.material.color.copy(pal.hot);
     this.flashLife = this.flashT = 0.12 + (P.size - 1) * 0.1; this.flash.position.copy(from); this.flash.scale.setScalar(P.flash);
     for (let i = 0; i < P.puffs; i++) {   // bolhas de fogo: viajam à frente e se espalham
       const sp = len / 0.3 * (0.35 + Math.random() * 0.65), a = Math.random() * 6.283, r = Math.sqrt(Math.random()) * P.spread * sp;
       _m.copy(_d).multiplyScalar(sp).addScaledVector(side, Math.cos(a) * r).addScaledVector(up, Math.sin(a) * r);
       _p.copy(from).addScaledVector(_d, 0.15);
-      this._emit('fire_puff4', Math.random() < P.hot ? HOT : ORANGE, _p, _m, (0.25 + Math.random() * 0.2) * P.size, 0.22 + Math.random() * 0.16, { grow: (1.8 + Math.random()) * P.size, opacity: 0.9 });
+      this._emit(pal.puff, Math.random() < P.hot ? pal.hot : pal.main, _p, _m, (0.25 + Math.random() * 0.2) * P.size, 0.22 + Math.random() * 0.16, { grow: (1.8 + Math.random()) * P.size, opacity: 0.9 });
     }
     for (let i = 0; i < P.drops; i++) {   // gotas de metal derretido: rápidas, caem
       const sp = 22 + Math.random() * 30, a = Math.random() * 6.283, r = Math.sqrt(Math.random()) * P.spread * 1.3 * sp;
       _m.copy(_d).multiplyScalar(sp).addScaledVector(side, Math.cos(a) * r).addScaledVector(up, Math.sin(a) * r);
-      this._emit('spark03', Math.random() < 0.5 ? HOT : ORANGE, from, _m, (0.1 + Math.random() * 0.08) * Math.sqrt(P.size), 0.3 + Math.random() * 0.4, { g: 7 });
+      this._emit('spark03', Math.random() < 0.5 ? pal.hot : pal.main, from, _m, (0.1 + Math.random() * 0.08) * Math.sqrt(P.size), 0.3 + Math.random() * 0.4, { g: 7 });
     }
     for (let i = 0; i < P.smoke; i++) {   // fumaça que fica no ar ao longo do caminho
       _p.copy(from).addScaledVector(_d, 0.4 + Math.random() * len * 0.6);
@@ -92,8 +98,8 @@ export class WeaponFx {
     if (hit) {   // respingo de metal fundido + poça incandescente
       this.sparks(to, normal, Math.round(P.drops * 0.85), 7); this.puff(to, normal, 0.9 * P.size); this.puff(to, normal, 0.65 * P.size);
       _p.copy(to).addScaledVector(normal, 0.04);
-      this._emit('env_building_fire_glow', ORANGE, _p, _zero, P.pool, 1.8, { opacity: 0.95 });
-      this._emit('env_building_fire_glow', HOT, _p, _zero, P.pool * 0.45, 0.9, { opacity: 1 });
+      this._emit('env_building_fire_glow', pal.glow, _p, _zero, P.pool, 1.8, { opacity: 0.95 });
+      this._emit('env_building_fire_glow', pal.hot, _p, _zero, P.pool * 0.45, 0.9, { opacity: 1 });
     }
     this.light.position.copy(from).addScaledVector(_d, Math.min(3, len * 0.4)); this.light.intensity = P.light; this.light.distance = 12; this.lightT = 0.3;
   }
