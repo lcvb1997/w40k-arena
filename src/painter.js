@@ -112,36 +112,73 @@ function maskSetFor(matName, modelKey) {
   return modelKey?.startsWith('sm_') ? 'space_marine_unit' : 'chaos_marine_unit';
 }
 const paintedCache = new Map();
-// Cor REAL da armadura de um modelo (o tanque da multi-melta tem de combinar): mediana por canal dos texels que uma malha usa (centro de cada triângulo, pelo UV). Malha: a mochila; sem
-// mochila própria (Black Templars, Blood Ravens, Imperial Fists e Space Wolves usam o corpo único do Force Commander, com dourado e peças escuras) o capacete, que é só armadura;
-// senão a malha com a maior textura (o tronco, no Chaos). O RGB do esquema do DoW é mais vivo que a armadura desgastada, e as máscaras de cor só valem para o layout
-// padrão (vários capítulos usam o atlas do Force Commander, com outro layout). `root` = cena do .glb com os materiais originais.
-const armourCache = new Map();
-export function sampleArmour(root) {
-  let pack = null, helm = null, big = null;
-  root.traverse((o) => {
-    const map = o.isMesh && o.material?.map;
-    if (!map?.image || !o.geometry?.attributes?.uv || String(o.material.name).startsWith('um_')) return;
-    if (!pack && /backpack/i.test(o.name) && !/force_commander/i.test(o.name)) pack = o;   // (a mochila do Force Commander é dourada/marrom, não é a cor da armadura)
-    if (!helm && /helmet/i.test(o.name)) helm = o;
-    const px = map.image.width * map.image.height; if (!big || px > big.px) big = { o, px };
-  });
-  const mesh = pack || helm || big?.o; if (!mesh) return null;
-  const map = mesh.material.map, ck = mesh.geometry.uuid + '|' + map.uuid;
-  if (armourCache.has(ck)) return armourCache.get(ck);
-  const img = map.image, W = img.width, H = img.height, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-  const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
-  const px = g.getImageData(0, 0, W, H).data, uv = mesh.geometry.attributes.uv, ix = mesh.geometry.index, n = ix ? ix.count : uv.count;
-  const R = [], G = [], B = [];
+// Cor REAL da armadura de um modelo (o tanque da multi-melta tem de combinar). Mede nos texels que as malhas usam (centro de cada triângulo, pelo UV), NUNCA no bolter, na capa,
+// na cabeça, no cabelo nem nas mãos. Legiões Chaos: o torso mistura armadura, roupa de baixo e detalhes (e as ombreiras são douradas), então vale a mediana dos texels com o TOM da cor
+// do capítulo (janela larga: o Emperor's Children é rosa, a cor de chapters.js é roxa); cores neutras (preto, cinza) usam texels pouco saturados com brilho próximo. Leais: a malha da
+// mochila; sem mochila própria (Black Templars, Blood Ravens, Imperial Fists e Space Wolves usam o corpo único do Force Commander, com dourado e peças escuras) o capacete, que é só
+// armadura; senão o torso e, por fim, a malha com a maior textura. `root` = cena do .glb com os materiais originais; `chapter` = chave do capítulo (chapters.js).
+const armourCache = new Map(), pixelCache = new Map();
+const SKIP_MESH = /bolter|cloak|head(?!er)|hair|plume|hand|face/i;
+// cor-alvo da armadura quando difere da cor heráldica de chapters.js (a armadura visível do Emperor's Children é ROSA; a cor do capítulo na interface é roxa)
+const ARMOUR_TARGET = { emperorschildren: 0xd8709c };
+const medianOf = (a) => { a.sort((p, q) => p - q); return a[a.length >> 1]; };
+function rgb2hsv(r, g, b) {
+  r /= 255; g /= 255; b /= 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; let h = 0;
+  if (d > 1e-6) { h = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h *= 60; }
+  return [h, mx ? d / mx : 0, mx];
+}
+// cor (r,g,b) de cada triângulo da malha (texel no UV do centro do triângulo)
+function eachTexel(mesh, fn) {
+  const map = mesh.material.map, img = map.image, W = img.width, H = img.height;
+  let px = pixelCache.get(map.uuid);
+  if (!px) {
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0); px = g.getImageData(0, 0, W, H).data; pixelCache.set(map.uuid, px);
+  }
+  const uv = mesh.geometry.attributes.uv, ix = mesh.geometry.index, n = ix ? ix.count : uv.count;
   for (let t = 0; t + 2 < n; t += 3) {
     let u = 0, v = 0;
     for (let k = 0; k < 3; k++) { const i = ix ? ix.getX(t + k) : t + k; u += uv.getX(i); v += uv.getY(i); }
     u = (u / 3) % 1; v = (v / 3) % 1; if (u < 0) u += 1; if (v < 0) v += 1;
     const x = Math.min(W - 1, (u * W) | 0), y = Math.min(H - 1, ((map.flipY ? 1 - v : v) * H) | 0), i = (y * W + x) * 4;
-    R.push(px[i]); G.push(px[i + 1]); B.push(px[i + 2]);
+    fn(px[i], px[i + 1], px[i + 2]);
   }
-  const med = (a) => { a.sort((p, q) => p - q); return a[a.length >> 1]; };
-  const out = R.length >= 30 ? [med(R), med(G), med(B)] : null;
+}
+function medianTexel(meshes) {
+  const R = [], G = [], B = [];
+  for (const m of meshes) eachTexel(m, (r, g, b) => { R.push(r); G.push(g); B.push(b); });
+  return R.length >= 30 ? [medianOf(R), medianOf(G), medianOf(B)] : null;
+}
+export function sampleArmour(root, chapter = null) {
+  const ck = (chapter || '') + '|' + root.uuid;
+  if (armourCache.has(ck)) return armourCache.get(ck);
+  const meshes = [];
+  root.traverse((o) => {
+    const map = o.isMesh && o.material?.map;
+    if (map?.image && o.geometry?.attributes?.uv && !String(o.material.name).startsWith('um_') && !SKIP_MESH.test(o.name)) meshes.push(o);
+  });
+  let out = null;
+  const ch = chapter && CHAPTERS[chapter];
+  if (ch?.side === 'chaos') {
+    const [th, ts, tv] = rgb2hsv(...hex(ARMOUR_TARGET[chapter] ?? ch.primary)), chroma = ts >= 0.25, T = [];   // T: texels candidatos [r, g, b, distância de tom ao capítulo]
+    for (const m of meshes) eachTexel(m, (r, g, b) => {
+      const [h, s, v] = rgb2hsv(r, g, b);
+      if (chroma) { if (s >= 0.18 && v >= 0.07) T.push([r, g, b, Math.abs(((h - th + 540) % 360) - 180)]); }
+      else if (s <= 0.28 && v >= tv * 0.45 && v <= tv * 1.5 + 0.08) T.push([r, g, b, 0]);
+    });
+    // janela de tom em etapas (estreita primeiro: a larga pegaria ferrugem e marrons, ex. Death Guard); só alarga quando faltam texels (Emperor's Children: rosa x roxo de chapters.js)
+    for (const win of chroma ? [28, 45, 60] : [0]) {
+      const sel = T.filter((t) => t[3] <= win);
+      if (sel.length >= 120) { out = [medianOf(sel.map((t) => t[0])), medianOf(sel.map((t) => t[1])), medianOf(sel.map((t) => t[2]))]; break; }
+    }
+  }
+  if (!out) {
+    const first = (re, not = null) => meshes.find((o) => re.test(o.name) && !(not && not.test(o.name)));
+    let big = null; for (const o of meshes) { const px = o.material.map.image.width * o.material.map.image.height; if (!big || px > big.px) big = { o, px }; }
+    const mesh = first(/backpack/i, /force_commander/i) || first(/helmet/i) || first(/torso|body|chest/i) || big?.o;
+    if (mesh) out = medianTexel([mesh]);
+  }
   armourCache.set(ck, out); return out;
 }
 // Ganho das máscaras do tanque/arma da multi-melta (multi_melta, space_marine_unit_tactical): o valor da máscara Primary nas áreas pintadas vai só até ~90/255, e sem ganho a cor

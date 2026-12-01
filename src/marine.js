@@ -465,7 +465,7 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
   // O Primary do tanque é a cor REAL da mochila do modelo (medida nos texels dela), não o RGB do esquema do DoW, que é mais vivo que a armadura desgastada.
   const paintWeapon = (g) => {
     const ch = chapterOfModel(key); if (!ch) return null;
-    const sc = { ...(paint || defaultScheme(ch)) }, arm = paint ? null : sampleArmour(cache[key].scene);
+    const sc = { ...(paint || defaultScheme(ch)) }, arm = paint ? null : sampleArmour(cache[key].scene, ch);
     if (arm) sc.Primary = sc.Secondary = arm;
     return buildPainted(g, sc, ALL_DIFF, key);
   };
