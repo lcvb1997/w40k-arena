@@ -146,7 +146,7 @@ export function sampleArmour(root) {
 }
 // Ganho das máscaras do tanque/arma da multi-melta (multi_melta, space_marine_unit_tactical): o valor da máscara Primary nas áreas pintadas vai só até ~90/255, e sem ganho a cor
 // do capítulo entra com ~35% e o vermelho de origem da textura aparece por baixo. Com 2,8 essas áreas ficam com peso cheio. As demais texturas seguem sem ganho.
-const MASK_GAIN = { multi_melta: 2.8, space_marine_unit_tactical: 2.8 };
+const MASK_GAIN = { multi_melta: 5, space_marine_unit_tactical: 5 };   // 5: pesos cheios a partir de ~51/255 (com 2,8 sobrava vermelho original, visível em capítulos escuros)
 // A caveira do tanque está no canal Weapons da textura multi_melta (vermelho no esquema do DoW), mas ela é dourada: esse canal não é pintado, fica o dourado original (como a caveira da arma).
 const CHANNEL_SKIP = { multi_melta: ['Weapons'], space_marine_unit_tactical: ['Weapons'] };   // (na textura de unidade, o canal Weapons é a cara da caveira, dourada)
 
