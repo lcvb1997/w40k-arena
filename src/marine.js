@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { psxMaterial } from './psx.js';
 import { reloadTarget, reloadWeights, solveTwoBone } from './reload.js';
-import { buildPainted, defaultScheme, chapterOfModel, loadPainter } from './painter.js';
+import { buildPainted, defaultScheme, chapterOfModel, loadPainter, sampleArmour } from './painter.js';
 import { CHANNELS } from './paint_wire.js';
 import { WEAPONS } from './weapons.js';
 // customizador desativado por enquanto: import { applyLoadout } from './custom.js';
@@ -460,7 +460,13 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
   // paintWeapon: texturas do tanque da multi-melta (só o tanque nas costas; a arma e o cabo ficam como estão) recoloridas com o esquema do capítulo pelas máscaras do DoW (ou o esquema ativo do Army Painter). Chamar ANTES de psxPart
   // (precisa do nome do material = nome da textura). Só serve para texturas que têm máscara própria (multi_melta, space_marine_unit_tactical).
   const ALL_DIFF = Object.fromEntries(CHANNELS.map((k) => [k, [-1, -1, -1]]));   // base impossível: todos os canais contam como alterados
-  const paintWeapon = (g) => { const ch = chapterOfModel(key); return ch ? buildPainted(g, paint || defaultScheme(ch), ALL_DIFF, key) : null; };
+  // O Primary do tanque é a cor REAL da mochila do modelo (medida nos texels dela), não o RGB do esquema do DoW, que é mais vivo que a armadura desgastada.
+  const paintWeapon = (g) => {
+    const ch = chapterOfModel(key); if (!ch) return null;
+    const sc = { ...(paint || defaultScheme(ch)) }, arm = paint ? null : sampleArmour(cache[key].scene);
+    if (arm) sc.Primary = sc.Secondary = arm;
+    return buildPainted(g, sc, ALL_DIFF, key);
+  };
   const psxPart = (g, painted = null) => g.traverse((o) => {
     if (!o.isMesh) return;
     let map = o.material.map; if (map && painted?.has(map)) map = painted.get(map); if (map) { map.magFilter = map.minFilter = THREE.NearestFilter; map.generateMipmaps = false; map.needsUpdate = true; }
