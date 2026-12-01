@@ -98,8 +98,8 @@ export class WeaponFx {
     if (hit) {   // respingo de metal fundido + poça incandescente
       this.sparks(to, normal, Math.round(P.drops * 0.85), 7); this.puff(to, normal, 0.9 * P.size); this.puff(to, normal, 0.65 * P.size);
       _p.copy(to).addScaledVector(normal, 0.04);
-      this._emit('env_building_fire_glow', pal.glow, _p, _zero, P.pool, 1.8, { opacity: 0.95 });
-      this._emit('env_building_fire_glow', pal.hot, _p, _zero, P.pool * 0.45, 0.9, { opacity: 1 });
+      this._emit('env_building_fire_glow_g', pal.glow, _p, _zero, P.pool, 1.8, { opacity: 0.95 });
+      this._emit('env_building_fire_glow_g', pal.hot, _p, _zero, P.pool * 0.45, 0.9, { opacity: 1 });
     }
     this.light.position.copy(from).addScaledVector(_d, Math.min(3, len * 0.4)); this.light.intensity = P.light; this.light.distance = 12; this.lightT = 0.3;
   }
