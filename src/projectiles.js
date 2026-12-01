@@ -121,11 +121,9 @@ export class Projectiles {
     }
   }
 
-  // Estrondo em cone (meltagun / multi-melta; WEAPONS[id].kind === 'cone'): atinge TODAS as unidades inimigas e dummies dentro do cone (meio ângulo w.cone,
-  // alcance w.maxRange) que o cano enxerga (parede no caminho bloqueia); o dano cai de w.dmg (até w.range) a w.dmgFar (em w.maxRange), pela distância até a
-  // superfície do corpo. Aliados não levam dano. Devolve onde o estrondo termina (parede, chão ou alcance máximo) para o efeito visual.
-  coneBlast(origin, dir, w, team, owner, shooter = 'player') {
-    const half = (w.cone * Math.PI) / 180, res = { to: new THREE.Vector3(), normal: new THREE.Vector3(0, 1, 0), hit: false, dist: w.maxRange, victims: 0 };
+  // Onde um estrondo de cone termina: parede, chão ou o alcance máximo (efeito visual; também usado para os estrondos de outros jogadores). { to, normal, hit, dist }
+  blastEnd(origin, dir, w) {
+    const res = { to: new THREE.Vector3(), normal: new THREE.Vector3(0, 1, 0), hit: false, dist: w.maxRange };
     if (this.world.insideSolid(origin)) { res.to.copy(origin); res.normal.copy(dir).negate(); res.hit = true; res.dist = 0; return res; }   // cano dentro de um sólido: explode ali
     let len = w.maxRange;
     const wh = this.world.raycast(origin, dir, len);
@@ -133,6 +131,15 @@ export class Projectiles {
     if (dir.y < -1e-4) { const tg = -origin.y / dir.y; if (tg >= 0 && tg < len) { len = tg; res.normal.set(0, 1, 0); res.hit = true; } }
     res.dist = len; res.to.copy(origin).addScaledVector(dir, len);
     if (!res.hit) res.normal.copy(dir).negate();
+    return res;
+  }
+
+  // Estrondo em cone (meltagun / multi-melta; WEAPONS[id].kind === 'cone'): atinge TODAS as unidades inimigas e dummies dentro do cone (meio ângulo w.cone,
+  // alcance w.maxRange) que o cano enxerga (parede no caminho bloqueia); o dano cai de w.dmg (até w.range) a w.dmgFar (em w.maxRange), pela distância até a
+  // superfície do corpo. Aliados não levam dano. Devolve onde o estrondo termina (parede, chão ou alcance máximo) para o efeito visual.
+  coneBlast(origin, dir, w, team, owner, shooter = 'player') {
+    const half = (w.cone * Math.PI) / 180, res = this.blastEnd(origin, dir, w); res.victims = 0;
+    if (res.dist <= 0) return res;   // cano dentro de um sólido: explode ali, sem dano
     const v = this.tmpV, c = this.tmpV2, tc = this.tmpV3;
     // distância até a superfície da esfera (centro tc, raio r) se ela está dentro do cone e à vista; senão Infinity
     const inCone = (r) => {

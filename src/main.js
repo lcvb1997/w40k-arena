@@ -63,7 +63,7 @@ const battle = new Battle(scene, world, projectiles, player, {
   onPlayerDown: (by) => { reloadT = 0; stopReload(); say('die', ['die'], 0, true); document.getElementById('deadBy').textContent = by ? `Killed by ${by}` : ''; document.getElementById('dead').classList.add('show'); },
   onPlayerRespawn: () => { ammo = MAG; reloadT = 0; applyPrimary(); cam.yaw = battle.spawnYaw; cam.pitch = 0.22; document.getElementById('dead').classList.remove('show'); say('respawn', ['respawn'], 0, true); },   // fala de respawn
   onEnd: (winner, time) => endMatch(winner, time),
-  onRemoteHit: (u, n) => { net.send({ t: 'hit', v: u.id, d: n, h: projectiles.lastHead ? 1 : 0 }); u.marine.hit(); },   // multiplayer: o host aplica o dano
+  onRemoteHit: (u, n) => { net.send({ t: 'hit', v: u.id, d: n, h: projectiles.lastHead ? 1 : 0, b: blastSeq }); u.marine.hit(); },   // b: nº do estrondo (armas de cone: vários alvos por tiro)   // multiplayer: o host aplica o dano
 });
 const tags = new NameTags(document.getElementById('tags'));
 // confirmação de abate / assistência (centro da tela, some sozinha)
@@ -109,6 +109,7 @@ function coneBlast(origin) {
   const r = projectiles.coneBlast(origin, _bd, WEAPONS[primary], battle.playerTeam || 'player', battle.playerUnit);
   wfx.fireBlast(primary, origin, r.to, r.hit, r.normal);
   if (r.hit) playMeltaImpact(0);
+  if (mp) { const q = (v) => Math.round(v * 1000) / 1000; net.send({ t: 'bl', b: blastSeq, o: [q(origin.x), q(origin.y), q(origin.z)], d: [q(_bd.x), q(_bd.y), q(_bd.z)] }); }   // os outros jogadores veem e ouvem o estrondo; a sala valida
 }
 
 function resize() {
@@ -146,7 +147,7 @@ let select = null; // HeroSelect (criado depois do carregamento dos modelos)
 function show(id, on) { $(id).classList.toggle('show', on); }
 function describe(key, ch) {
   chapterKey = key;
-  if (typeof net !== 'undefined' && net.connected && !mp) net.send({ t: 'set', chapter: key, paint: paintWire(key) });
+  if (typeof net !== 'undefined' && net.connected && !mp) net.send({ t: 'set', chapter: key, paint: paintWire(key), weapon: loadWeaponChoice() });
   $('selName').textContent = ch.name;
   $('selMotto').textContent = `“${ch.motto}”`;
   $('selDesc').textContent = ch.desc;
@@ -340,9 +341,9 @@ const MELEE_DAMAGE = 34, MELEE_RANGE = 2.6, MELEE_ARC = Math.PI * 0.4, MELEE_RAT
 const MELEE_SWINGS = [['marine:melee_1', 0.2], ['marine:melee_2', 0.41]];   // melee_3 fica de fora   // [clipe, fase do clipe em que a lâmina acerta]
 let weapon = 'bolter', swing = 0, strike = null, swingEnd = 0;
 // weapon = slot em mãos ('bolter' = arma principal, 'chainsword' = corpo a corpo); primary = qual é a principal (escolha de /loadout.html: bolter | meltagun | multimelta)
-let primary = 'bolter', heat = null, wCooldown = 0;   // heat: calor das armas de cone (HeatState); wCooldown: s até o próximo tiro de cone
+let primary = 'bolter', heat = null, wCooldown = 0, blastSeq = 0;   // heat: calor das armas de cone (HeatState); wCooldown: s até o próximo tiro de cone
 function applyPrimary() {
-  let id = mp ? 'bolter' : loadWeaponChoice();   // multiplayer: só bolter até a etapa 3 (servidor e jogadores remotos ainda não conhecem as armas novas)
+  let id = mp ? (WEAPONS[net.me()?.weapon] ? net.me().weapon : 'bolter') : loadWeaponChoice();   // multiplayer: vale a arma registrada na sala (src/room.js), que também a valida
   if (marine && !marine.setPrimary(id)) id = 'bolter';
   primary = id; wCooldown = 0; heat = WEAPONS[id].heat ? new HeatState(WEAPONS[id]) : null;
   if (id !== 'bolter') preloadMelta();
@@ -404,7 +405,7 @@ function startReload() {
 }
 function onShot() {
   const w = WEAPONS[primary];
-  if (w.kind === 'cone') { heat.shot(); wCooldown = 1 / w.rate; (primary === 'multimelta' ? playMultimelta : playMeltagun)(0); return; }   // cone: sem pente, o limite é o calor
+  if (w.kind === 'cone') { heat.shot(); wCooldown = 1 / w.rate; blastSeq++; (primary === 'multimelta' ? playMultimelta : playMeltagun)(0); return; }   // cone: sem pente, o limite é o calor
   ammo--; playShot(CHAPTERS[chapterKey].side !== 'loyalist'); if (ammo <= 0) startReload();
 }
 function updateAmmoHud() {
@@ -507,6 +508,7 @@ net.on('lobby', lobbyRender)
     const loyal = CHAPTERS[net.player(m.id)?.chapter]?.side !== 'chaos';
     playVoiceAt(...voiceWho(), WHEEL[m.i].cats, dd, (dx * battle.camRX + dz * battle.camRZ) / dd);
   })
+  .on('bl', (m) => remotes.blast(m, wfx))
   .on('gone', (m) => remotes.remove(m.id))
   .on('hp', (m) => battle.mpHp(m.hp))
   .on('kill', (m) => battle.mpKill(m))

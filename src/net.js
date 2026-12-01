@@ -5,6 +5,7 @@
 // O PeerJS usa o broker público gratuito só para os navegadores se encontrarem; os dados do jogo vão direto entre eles.
 import { Room } from './room.js';
 import { paintWire } from './painter.js';
+import { loadWeaponChoice } from './weapons.js';
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';   // sem 0/O/1/I para não confundir
 const newCode = () => Array.from({ length: 5 }, () => CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]).join('');
@@ -79,7 +80,7 @@ export class Net {
           // você mesmo é o primeiro jogador (host), ligado à sala por uma conexão local
           const h = room.connect({ send: (o) => queueMicrotask(() => this._in(o)) });
           this.tx = (o) => queueMicrotask(() => h.message(o));
-          this.send({ t: 'join', name, chapter, paint: paintWire(chapter) });
+          this.send({ t: 'join', name, chapter, paint: paintWire(chapter), weapon: loadWeaponChoice() });
         });
       };
       open();
@@ -100,7 +101,7 @@ export class Net {
       peer.on('error', (e) => this._fail(e.type === 'peer-unavailable' ? 'Room not found' : 'Could not connect (' + (e.type || 'network') + ')'));
       peer.on('open', () => {
         const c = peer.connect(PREFIX + code, { serialization: 'json', reliable: true });
-        c.on('open', () => { this.code = code; this.tx = (o) => { if (c.open) c.send(o); }; this.send({ t: 'join', name, chapter, paint: paintWire(chapter) }); });
+        c.on('open', () => { this.code = code; this.tx = (o) => { if (c.open) c.send(o); }; this.send({ t: 'join', name, chapter, paint: paintWire(chapter), weapon: loadWeaponChoice() }); });
         c.on('data', (m) => this._in(m));
         c.on('close', () => this._lost());
         c.on('error', () => this._lost());
@@ -115,7 +116,7 @@ export class Net {
     done.catch(() => {});
     let ws; try { ws = new WebSocket(url); } catch { this._fail('Invalid address'); return done; }
     this.ws = ws;
-    ws.onopen = () => { this.tx = (o) => { if (ws.readyState === 1) ws.send(JSON.stringify(o)); }; this.send({ t: 'join', name, chapter, paint: paintWire(chapter) }); };
+    ws.onopen = () => { this.tx = (o) => { if (ws.readyState === 1) ws.send(JSON.stringify(o)); }; this.send({ t: 'join', name, chapter, paint: paintWire(chapter), weapon: loadWeaponChoice() }); };
     ws.onerror = () => this._fail('Could not reach the server');
     ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch { return; } this._in(m); };
     ws.onclose = () => this._lost();
