@@ -1,8 +1,8 @@
-// Tabela das armas do slot principal (a chainsword é o corpo a corpo fixo, teclas 2 e V). Compartilhada pelo jogo, pela página de loadout (/loadout.html) e,
+// Tabela das armas do slot principal (a chainsword é o corpo a corpo fixo, teclas 2 e V; no kit 'boltpistol' ela também fica visível na mão esquerda). Compartilhada pelo jogo, pela página de loadout (/loadout.html) e,
 // na etapa 3, pelo servidor (validação de dano máximo / alcance / cadência por arma). Sem imports: roda no navegador e no Node.
 //
 // kind:   'projectile' = projétil (bolter, como hoje) | 'cone' = estrondo de fogo em cone que derrete tudo no caminho (meltagun, multi-melta): atinge TODOS dentro do cone
-// dmg:    dano por tiro (no cone: dano a queima-roupa; cai linearmente até dmgFar entre range e maxRange); head = multiplicador de tiro na cabeça
+// dmg:    dano por tiro (cai linearmente até dmgFar entre range e maxRange, no projétil pela distância percorrida: bolter e pistola são armas de médio alcance); head = multiplicador de tiro na cabeça
 // range:  alcance de dano cheio (m); maxRange = alcance máximo (m)
 // cone:   meio ângulo do cone (graus), só kind 'cone'
 // rate:   tiros por segundo; mag/reload: pente e recarga (s) (bolter)
@@ -12,7 +12,12 @@ export const WEAPONS = {
   bolter: {
     id: 'bolter', name: 'Bolter', kind: 'projectile',
     desc: 'Standard-issue mass-reactive rifle. Reliable at any range, deadly in a burst.',
-    dmg: 14, head: 2.8, range: 140, maxRange: 140, rate: 5.6, mag: 30, reload: 2.4, moveMult: 1, zoom: true,
+    dmg: 14, dmgFar: 6, head: 2.8, range: 40, maxRange: 140, rate: 5.6, mag: 30, reload: 2.4, moveMult: 1, zoom: true,
+  },
+  boltpistol: {
+    id: 'boltpistol', name: 'Bolt Pistol', short: 'Bolt Pistol', kind: 'projectile', oneHanded: true,   // arma SECUNDÁRIA (kit 'swordpistol'): fica fora de PRIMARY_IDS
+    desc: 'A one-handed sidearm: lighter, faster and shorter-ranged than the bolter, with a smaller clip. Semi-automatic.',
+    dmg: 18, dmgFar: 6, head: 2.5, range: 20, maxRange: 70, rate: 3.2, mag: 14, reload: 1.6, moveMult: 1.1, zoom: true,
   },
   meltagun: {
     id: 'meltagun', name: 'Meltagun', kind: 'cone',
@@ -25,7 +30,15 @@ export const WEAPONS = {
     dmg: 100, dmgFar: 15, head: 1, range: 2, maxRange: 8, cone: 14, rate: 1 / 1.6, heat: { shots: 4, lock: 3.5, delay: 2.2, cool: 5 }, moveMult: 0.7, zoom: true,
   },
 };
-export const WEAPON_IDS = Object.keys(WEAPONS);
+export const PRIMARY_IDS = ['bolter', 'meltagun', 'multimelta'];   // armas da aba Primary (tecla 1)
+export const WEAPON_IDS = PRIMARY_IDS;
+// Aba Secondary (tecla 2): a espada sozinha (como sempre) ou o kit espada + pistola bolter. V segue sacando a espada num golpe rápido em qualquer kit.
+export const SECONDARIES = {
+  chainsword: { id: 'chainsword', name: 'Chainsword', pistol: false, desc: 'A roaring chain-toothed blade. Hit 2 to draw it, or tap V for a quick swing and back to your primary.' },
+  swordpistol: { id: 'swordpistol', name: 'Chainsword & Bolt Pistol', pistol: true, desc: 'A duellist pair: hit 2 for the bolt pistol (the chainsword rides in your off hand). The blade is only for close work: tap V for a quick swing and you are back on the pistol or your primary.' },
+};
+export const SECONDARY_IDS = Object.keys(SECONDARIES);
+export const DEFAULT_SECONDARY = 'chainsword';
 export const DEFAULT_WEAPON = 'bolter';
 
 // dano por segundo (rajada sustentada, sem contar a recarga, em UM alvo)
@@ -39,7 +52,7 @@ export function damageAt(w, d) {
 // fichas: valor + barra 0..1 (escala fixa, para comparar as armas entre si)
 export function statRows(w) {
   const rows = [
-    { label: 'Damage', text: `${w.dmg}${w.head > 1 ? ` (${Math.round(w.dmg * w.head)} head)` : ''}`, bar: Math.min(1, w.dmg / 100) },
+    { label: 'Damage', text: `${w.dmg}${w.dmgFar ? ` → ${w.dmgFar}` : ''}${w.head > 1 ? ` (${Math.round(w.dmg * w.head)} head)` : ''}`, bar: Math.min(1, w.dmg / 100) },
     { label: 'Range', text: `${w.range}${w.maxRange > w.range ? `–${w.maxRange}` : ''} m`, bar: Math.min(1, w.maxRange / 140) },
   ];
   if (w.cone) rows.push({ label: 'Blast cone', text: `${w.cone * 2}°`, bar: Math.min(1, w.cone / 20) });
@@ -69,10 +82,20 @@ export class HeatState {
 // escolha do jogador (vale para qualquer capítulo/legião); aplicada no próximo spawn
 const KEY = 'w40k_weapon';
 export function loadWeaponChoice() {
-  try { const id = localStorage.getItem(KEY); return WEAPONS[id] ? id : DEFAULT_WEAPON; } catch { return DEFAULT_WEAPON; }
+  try { const id = localStorage.getItem(KEY); return PRIMARY_IDS.includes(id) ? id : DEFAULT_WEAPON; } catch { return DEFAULT_WEAPON; }
 }
 export function saveWeaponChoice(id) {
-  if (!WEAPONS[id]) return false;
+  if (!PRIMARY_IDS.includes(id)) return false;
   try { localStorage.setItem(KEY, id); } catch { /* storage cheio/bloqueado */ }
+  return true;
+}
+
+const SKEY = 'w40k_secondary';
+export function loadSecondaryChoice() {
+  try { const id = localStorage.getItem(SKEY); return SECONDARIES[id] ? id : DEFAULT_SECONDARY; } catch { return DEFAULT_SECONDARY; }
+}
+export function saveSecondaryChoice(id) {
+  if (!SECONDARIES[id]) return false;
+  try { localStorage.setItem(SKEY, id); } catch { /* storage cheio/bloqueado */ }
   return true;
 }

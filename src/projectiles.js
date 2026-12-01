@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { HIT_DEFS } from './marine.js';
-import { damageAt } from './weapons.js';
+import { WEAPONS, damageAt } from './weapons.js';
 
 // Projéteis de bolter: um traço luminoso que voa do cano até o ponto da mira e explode em faíscas ao bater.
 const SPEED = 95;        // m/s
@@ -82,7 +82,7 @@ export class Projectiles {
     return out.copy(origin).addScaledVector(dir, best);
   }
 
-  fire(origin, target, fallbackDir, bodyPoint, team = 'player', shooter = 'player', owner = null, cosmetic = false) {   // cosmetic: só visual (tiro de jogador remoto; o dano quem decide é o atirador/host)
+  fire(origin, target, fallbackDir, bodyPoint, team = 'player', shooter = 'player', owner = null, cosmetic = false, w = null) {   // w: arma (src/weapons.js) para dano/alcance próprios; sem ela, o bolter. cosmetic: só visual (tiro de jogador remoto; o dano quem decide é o atirador/host)
     // 1) cano dentro de um sólido: o tiro explode ali mesmo
     if (this.world.insideSolid(origin)) { this.impact(origin.clone(), null); return; }
     // 2) parede entre o corpo e o cano (encostado na estrutura, cano para o outro lado): explode no ponto de contato
@@ -102,7 +102,7 @@ export class Projectiles {
     g.position.copy(origin);
     g.lookAt(origin.clone().add(dir));
     this.scene.add(g);
-    this.bolts.push({ g, dir, dist: 0, team, shooter, owner, near: false, cosmetic });
+    this.bolts.push({ g, dir, dist: 0, team, shooter, owner, near: false, cosmetic, w: w || WEAPONS.bolter, max: w ? w.maxRange : MAX_RANGE });
   }
 
   impact(point, normal) {
@@ -207,16 +207,16 @@ export class Projectiles {
           if (!b.cosmetic && !hitAlly) {
             this.lastHead = headHit;   // lido pelo callback de abate (main.js) durante damage()
             if (b.shooter === 'player' && this.onHit) this.onHit(headHit, hitUnit);   // som de acerto (antes do dano, para o abate soar por cima)
-            hitUnit.damage(headHit ? UNIT_DAMAGE * HEAD_MULT : UNIT_DAMAGE, b.team, b.owner);
+            { const d0 = damageAt(b.w, b.dist + hitT); hitUnit.damage(headHit ? d0 * b.w.head : d0, b.team, b.owner); }
             if (headHit && this.onHeadshot && b.shooter === 'player') this.onHeadshot(hitUnit);
           }
         }
-        if (hitTarget) { const was = hitTarget.alive; hitTarget.damage(DAMAGE); if (was && !hitTarget.alive && this.onKill) this.onKill(hitTarget); }
+        if (hitTarget) { const was = hitTarget.alive; hitTarget.damage(damageAt(b.w, b.dist + hitT) * (DAMAGE / UNIT_DAMAGE)); if (was && !hitTarget.alive && this.onKill) this.onKill(hitTarget); }
         this.impact(p.clone().addScaledVector(b.dir, hitT), normal);
         this.scene.remove(b.g); this.bolts.splice(i, 1); continue;
       }
       p.addScaledVector(b.dir, step); b.dist += step;
-      if (b.dist > MAX_RANGE) { this.scene.remove(b.g); this.bolts.splice(i, 1); }
+      if (b.dist > b.max) { this.scene.remove(b.g); this.bolts.splice(i, 1); }
     }
     for (let i = this.fx.length - 1; i >= 0; i--) {
       const f = this.fx[i]; f.life -= dt;

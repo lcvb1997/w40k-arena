@@ -97,6 +97,60 @@
    ]
   }
  },
+ "sm_boltpistol": {
+  "family": "sm",
+  "bbox": [
+   [
+    0.453,
+    0.908,
+    0.275
+   ],
+   [
+    0.643,
+    1.464,
+    0.923
+   ]
+  ],
+  "markers": {
+   "marker_marine_boltpistol_barrel": [
+    0.5801,
+    1.2762,
+    0.9235
+   ]
+  },
+  "axis": [
+   -0.0225,
+   -0.0735,
+   0.997
+  ]
+ },
+ "chaos_boltpistol": {
+  "family": "chaos",
+  "bbox": [
+   [
+    0.48,
+    0.866,
+    0.253
+   ],
+   [
+    0.67,
+    1.421,
+    0.9
+   ]
+  ],
+  "markers": {
+   "marker_marine_boltpistol_barrel": [
+    0.5469,
+    1.2267,
+    0.8999
+   ]
+  },
+  "axis": [
+   0.0341,
+   -0.0684,
+   0.9971
+  ]
+ },
  "cable_multimelta": {
   "family": "raw",
   "bbox": [

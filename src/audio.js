@@ -201,7 +201,46 @@ export function playMultimelta(dist = 0) {   // 1 tiro, mais grave e pesado que 
   const buf = pickMelta('multimelta'); if (!buf) return;
   return play('', { gain: 1.0 * Math.max(0.25, 1 / (1 + dist / 25)), rate: 0.93 + Math.random() * 0.05 }, buf);
 }
-export function playReload() { return play('reload', { gain: 0.9 }); }
+// ---- Pistola bolter (tools/dow/export_pistol.py -> public/audio/pistol/*.wav): um tiro por disparo (marines: sm_1..5, Caos: chaos_1..4). Carrega sob demanda. ----
+const PISTOL_COUNT = { sm: 5, chaos: 4 };
+const pBufs = {};
+let pLoading = null;
+function pistolLoad() {
+  if (!ctx) return null;
+  if (!pLoading) pLoading = Promise.all(Object.entries(PISTOL_COUNT).flatMap(([k, n]) => Array.from({ length: n }, (_, i) => {
+    const name = `${k}_${i + 1}`;
+    return fetch(`${BASE}audio/pistol/${name}.wav`).then((r) => r.arrayBuffer()).then((b) => ctx.decodeAudioData(b)).then((buf) => { pBufs[name] = buf; }).catch(() => {});
+  })));
+  return pLoading;
+}
+export function preloadPistol() { return pistolLoad(); }
+let pLast = -1, pCur = null;   // tiro anterior ainda soando (o sample dura ~1,5 s e a cadência é de ~3 tiros/s): o novo corta o antigo
+function pickPistol(chaos) {
+  const k = chaos ? 'chaos' : 'sm', n = PISTOL_COUNT[k]; let i; do { i = 1 + Math.floor(Math.random() * n); } while (i === pLast && n > 1); pLast = i;
+  return pBufs[`${k}_${i}`];
+}
+export function playPistol(chaos = false) {   // tiro do jogador local
+  if (!ctx) return;
+  pistolLoad();
+  const buf = pickPistol(chaos); if (!buf) return;
+  if (pCur) { const t = ctx.currentTime, g = pCur.g.gain; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(0, t + 0.05); pCur.src.stop(t + 0.06); pCur = null; }
+  const src = play('', { gain: 0.85, rate: 0.97 + Math.random() * 0.06 }, buf);
+  if (!src) return;
+  pCur = { src, g: src._g }; src.onended = () => { if (pCur && pCur.src === src) pCur = null; };
+}
+export function playPistolAt(dist, pan = 0, chaos = false) {   // tiro de outro atirador: volume e pan pela posição, só o começo do sample, limite de vozes
+  if (!ctx || dist > 70 || activeOther >= 12) return;
+  pistolLoad();
+  const buf = pickPistol(chaos); if (!buf) return;
+  const src = ctx.createBufferSource(); src.buffer = buf;
+  src.playbackRate.value = 0.95 + Math.random() * 0.1;
+  const g = ctx.createGain(); g.gain.value = 0.7 / (1 + dist / 7);
+  if (ctx.createStereoPanner) { const pn = ctx.createStereoPanner(); pn.pan.value = Math.max(-0.9, Math.min(0.9, pan)); src.connect(pn).connect(g); } else src.connect(g);
+  g.connect(ctx.destination);
+  activeOther++; src.onended = () => { activeOther--; };
+  src.start(0, 0, 0.6);
+}
+export function playReload(rate = 1) { return play('reload', { gain: 0.9, rate }); }
 // Sacar o bolter (tecla 1): o engatilhar do fim da recarga (reload.wav, 2,34 s em diante), cortado em bolter_draw.wav
 export function playBolterDraw() { return play('bolter_draw', { gain: 0.8 }); }
 

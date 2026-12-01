@@ -21,6 +21,9 @@
   h1 { font: 600 15px system-ui; letter-spacing: .12em; text-transform: uppercase; color: var(--gold); margin: 0 0 12px; }
   h2 { font: 600 11px system-ui; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); margin: 18px 0 6px; }
   select { width: 100%; padding: 7px 8px; background: #0d0e11; color: var(--txt); border: 1px solid var(--line); border-radius: 3px; font: 13px system-ui; }
+  #tabs { display: flex; gap: 0; margin-top: 16px; }
+  #tabs button { flex: 1; padding: 9px; border: 1px solid var(--line); background: #1a1d23; color: var(--dim); cursor: pointer; font: 600 12px system-ui; letter-spacing: .12em; text-transform: uppercase; }
+  #tabs button.on { background: #231f10; border-color: var(--gold); color: var(--gold); }
   .card { display: block; width: 100%; text-align: left; padding: 10px 12px; margin-bottom: 8px; border: 2px solid var(--line); background: #1a1d23; color: var(--txt); border-radius: 4px; cursor: pointer; font: inherit; }
   .card:hover { border-color: #666; }
   .card.on { border-color: var(--gold); background: #231f10; }
@@ -55,7 +58,8 @@
   <h1>Loadout</h1>
   <h2>Preview as</h2>
   <select id="chapter"></select>
-  <h2>Primary weapon</h2>
+  <div id="tabs"><button id="tab_primary" class="on">Primary</button><button id="tab_secondary">Secondary</button></div>
+  <h2 id="cardsTitle">Primary weapon (key 1)</h2>
   <div id="cards"></div>
   <h2>Specs</h2>
   <div id="stats"></div>
