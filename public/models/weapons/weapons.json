@@ -1,0 +1,100 @@
+{
+ "sm_meltagun": {
+  "family": "sm",
+  "bbox": [
+   [
+    0.466,
+    0.928,
+    0.022
+   ],
+   [
+    0.757,
+    1.462,
+    1.543
+   ]
+  ],
+  "markers": {
+   "marker_melta_gun_muzzle": [
+    0.5504,
+    1.3128,
+    1.5543
+   ]
+  }
+ },
+ "sm_multimelta": {
+  "family": "sm",
+  "bbox": [
+   [
+    0.459,
+    0.724,
+    0.246
+   ],
+   [
+    0.765,
+    1.551,
+    1.728
+   ]
+  ],
+  "markers": {
+   "marker_melta_barrel_1": [
+    0.5559,
+    1.4114,
+    1.7227
+   ],
+   "marker_melta_barrel_2": [
+    0.5575,
+    1.2508,
+    1.732
+   ]
+  }
+ },
+ "chaos_meltagun": {
+  "family": "chaos",
+  "bbox": [
+   [
+    0.467,
+    0.939,
+    0.017
+   ],
+   [
+    0.76,
+    1.484,
+    1.537
+   ]
+  ],
+  "markers": {
+   "marker_melta_gun_muzzle": [
+    0.5495,
+    1.3433,
+    1.5487
+   ]
+  }
+ },
+ "chaos_multimelta": {
+  "family": "chaos",
+  "bbox": [
+   [
+    0.464,
+    0.737,
+    0.239
+   ],
+   [
+    0.766,
+    1.577,
+    1.725
+   ]
+  ],
+  "markers": {
+   "marker_melta_barrel_1": [
+    0.5561,
+    1.4457,
+    1.7147
+   ],
+   "marker_melta_barrel_2": [
+    0.5551,
+    1.2853,
+    1.7278
+   ]
+  }
+ }
+}

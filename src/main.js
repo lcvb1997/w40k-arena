@@ -430,7 +430,8 @@ if (import.meta.env.DEV) window.__w40k = { net, remotes, battle, player, camera,
 const urlRoom = (new URLSearchParams(location.search).get('room') || '').toUpperCase().slice(0, 5);   // link de convite: ?room=CODIGO
 let roomOffered = false;
 $('lbCode').value = urlRoom;
-function lobbyShow(on) { $('lobby').classList.toggle('show', on); $('mpBtn').style.display = on ? 'none' : ''; }
+function lobbyShow(on) { $('lobby').classList.toggle('show', on); $('mpBtn').style.display = on ? 'none' : ''; $('loadoutBtn').style.display = on ? 'none' : ''; }
+$('loadoutBtn').addEventListener('click', () => { if (state === 'menu') location.href = './loadout.html'; });   // escolha da arma principal (src/loadout_page.js)
 function lobbyRender() {
   const on = net.connected;
   $('lbConnect').style.display = on ? 'none' : ''; $('lbRoom').style.display = on ? 'block' : 'none';

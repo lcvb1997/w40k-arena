@@ -76,6 +76,21 @@ export async function loadMarines(keys) {
   [swordGltf, chaosSwordGltf] = await Promise.all(['chainsword', 'chaos_chainsword'].map((n) => loader.loadAsync(`${import.meta.env.BASE_URL}models/${n}.glb`)));
 }
 
+// Armas do slot principal além do bolter (meltagun, multi-melta): malhas do DoW (tools/dow/extract_melta.py -> public/models/weapons/*.glb) + encaixe por modelo
+// (public/models/weapon_fit.json: referencial da família -> espaço do modelo do .glb). Chame antes de createMarine(...).setPrimary('meltagun'|'multimelta').
+let weaponAssets = null;
+export async function loadWeaponAssets() {
+  if (weaponAssets) return weaponAssets;
+  const base = import.meta.env.BASE_URL, loader = new GLTFLoader();
+  const [fit, info] = await Promise.all(['models/weapon_fit.json', 'models/weapons/weapons.json'].map((p) => fetch(`${base}${p}`).then((r) => r.json())));
+  const gltf = {};
+  await Promise.all(Object.keys(info).map(async (k) => { gltf[k] = (await loader.loadAsync(`${base}models/weapons/${k}.glb`)).scene; }));
+  weaponAssets = { fit, info, gltf };
+  return weaponAssets;
+}
+// boca do cano (markers do DoW; a multi-melta tem dois canos: usa o ponto médio) no referencial da família
+const MUZZLE_MARKERS = { meltagun: ['marker_melta_gun_muzzle'], multimelta: ['marker_melta_barrel_1', 'marker_melta_barrel_2'] };
+
 // Materiais estilo PS1 mantendo a textura pintada (filtro Nearest) e a cor.
 function psxify(root, tint, painted = null) {
   root.traverse((o) => {
@@ -418,6 +433,34 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
     sword.matrix.copy(relR).invert().multiply(new THREE.Matrix4().makeScale(-1, 1, 1)).multiply(SWORD_REST);
     rHand.add(sword);
   }
+  // --- Arma principal (loadout): 'bolter' = malha do próprio modelo; 'meltagun' | 'multimelta' = malha do DoW presa rigidamente à mão direita
+  // (o bolter do .glb é pele 100% no osso 'bip01 r hand' no referencial de repouso: aqui a matriz é  repouso_da_mão^-1 * T,  T = ajuste do modelo em weapon_fit.json)
+  const handRestInv = rHand ? model.matrixWorld.clone().invert().multiply(rHand.matrixWorld).invert() : null;   // medido em repouso, antes do espelho
+  const flashHome = flash ? flash.position.clone() : null;                                                       // boca do bolter (espaço da mão)
+  let primary = 'bolter', primaryMesh = null;
+  function setPrimary(id) {
+    if (id === primary) return true;
+    if (primaryMesh) { primaryMesh.parent?.remove(primaryMesh); primaryMesh = null; }
+    primary = 'bolter';
+    if (flash && flashHome) flash.position.copy(flashHome);
+    const fit = weaponAssets?.fit[key];
+    if (id !== 'bolter' && rHand && handRestInv && fit && weaponAssets.gltf[`${fit.family}_${id}`]) {
+      const T = new THREE.Matrix4().set(...fit.m), M = handRestInv.clone().multiply(T);
+      const g = weaponAssets.gltf[`${fit.family}_${id}`].clone(true);
+      g.traverse((o) => {
+        if (!o.isMesh) return;
+        const map = o.material.map; if (map) { map.magFilter = map.minFilter = THREE.NearestFilter; map.generateMipmaps = false; map.needsUpdate = true; }
+        o.material = psxMaterial({ color: o.material.color.clone(), map });
+        o.frustumCulled = false;
+      });
+      g.matrixAutoUpdate = false; g.matrix.copy(M);
+      rHand.add(g); primaryMesh = g; primary = id;
+      const marks = weaponAssets.info[`${fit.family}_${id}`].markers, pts = MUZZLE_MARKERS[id].filter((m) => marks[m]).map((m) => new THREE.Vector3(...marks[m]));
+      if (flash && pts.length) flash.position.copy(pts.reduce((a, p) => a.add(p), new THREE.Vector3()).multiplyScalar(1 / pts.length).applyMatrix4(M));
+    }
+    syncWeaponMeshes();
+    return primary === id;
+  }
   let gun = weapon;
   // stW: 0 = postura do bolter, 1 = postura da espada. A troca é gradual (STANCE_TIME); as malhas trocam no meio dela. instant = sem transição (criação do marine)
   const STANCE_TIME = 0.5, STANCE_FAST = 0.2;   // fast: saque rápido (tecla V)
@@ -429,7 +472,7 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
     if (instant) s.stW = w === 'chainsword' ? 1 : 0;
     syncWeaponMeshes();
   }
-  function syncWeaponMeshes() { sword.visible = s.stW > 0.5; if (gunMesh) gunMesh.visible = s.stW <= 0.5; }
+  function syncWeaponMeshes() { sword.visible = s.stW > 0.5; if (gunMesh) gunMesh.visible = s.stW <= 0.5 && primary === 'bolter'; if (primaryMesh) primaryMesh.visible = s.stW <= 0.5; }
 
   // Eixo da elevação da mira = eixo lateral do modelo (X). O corpo já encara a direção da câmera, então X é o eixo lateral da
   // câmera: elevar o tronco em torno dele é um "assentir" puro, sem inclinar para os lados na tela. (Usar o eixo do próprio
@@ -562,7 +605,7 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
     let muzzleNow = false; // o projétil nasce DEPOIS da pose nova ser aplicada, para sair onde o clarão aparece
     if (s.flashPending && s.fireW > 0.6) { s.flashPending = false; s.flashT = 0.055; muzzleNow = !!(st.onMuzzle && flash); if (flash) { flash.userData.big.material.rotation = Math.random() * 6.28; flash.userData.big.scale.setScalar(0.75 + Math.random() * 0.35); } }
     if (s.flashT > 0) s.flashT -= dt;
-    if (flash) flash.visible = s.flashT > 0;
+    if (flash) flash.visible = s.flashT > 0 && primary === 'bolter';   // meltagun/multi-melta têm o próprio efeito (src/weapon_fx.js)
 
     // --- mira: mede o erro entre o cano e o crosshair (pose do quadro anterior) e integra a correção ---
     const aiming = !!(st.aimPoint && flash && handBone && (s.shooting || st.ads) && (rlp < 0 || st.ads));   // recarregando sem mirar: sem correção (a arma inclinada faria o tronco girar); mirando: segue a mira
@@ -683,6 +726,10 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
     // Chainsword: setWeapon('chainsword'|'bolter'); melee('marine:melee_1', rate) toca um golpe (ver MELEE_CLIPS); meleeing = golpe em andamento
     setWeapon: (w, fast = false) => setWeapon(w, false, fast),
     get weapon() { return gun; },
+    // arma principal: setPrimary('bolter'|'meltagun'|'multimelta') (as duas últimas exigem loadWeaponAssets()); devolve false se não houver malha para este modelo
+    setPrimary, get primary() { return primary; },
+    muzzleWorld(out) { return flash ? flash.getWorldPosition(out) : out.set(0, 0, 0); },   // boca do cano da arma atual (cena)
+    barrelDir(out) { return flash && handBone ? flash.getWorldPosition(out).sub(handBone.getWorldPosition(_v)).normalize() : out.set(0, 0, 1); },
     melee(clipKey = 'marine:melee_1', rate = 1.4) {
       const clip = meleeClips[clipKey];
       if (!clip || s.die || gun !== 'chainsword' || s.stW < 0.85) return false;   // ainda sacando a espada: espera

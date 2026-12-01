@@ -1,0 +1,216 @@
+{
+ "meltagun_combo.lua": {
+  "grupo": "meltagun",
+  "origem": "fx/space_marines/weapon_fx/meltagun_combo.lua",
+  "textures": {
+   "BIA_BIG_FLASH_RING.TGA": "bia_big_flash_ring.png",
+   "DATA:ART/FX/PLASMA_MUZZLE_1.TGA": "plasma_muzzle_1.png",
+   "DATA:ART/FX/PLASMA_MUZZLE_2.TGA": "plasma_muzzle_2.png",
+   "DATA:ART/FX/PLASMA_MUZZLE_3.TGA": "plasma_muzzle_3.png"
+  },
+  "duration": 0.57,
+  "nested": null
+ },
+ "melta_light.lua": {
+  "grupo": "meltagun",
+  "origem": "fx/space_marines/meltagun/melta_light.lua",
+  "textures": {
+   "CHAOS_MELTA_LIGHT.TGA": "chaos_melta_light.png",
+   "SPARK_02.TGA": "spark_02.png"
+  },
+  "duration": null,
+  "nested": null
+ },
+ "chaos_lord_melta_light.lua": {
+  "grupo": "meltagun",
+  "origem": "fx/chaos/chaos_lord_melta_light.lua",
+  "textures": {
+   "CHAOS_MELTA_LIGHT.TGA": "chaos_melta_light.png",
+   "SPARK_02.TGA": "spark_02.png"
+  },
+  "duration": null,
+  "nested": null
+ },
+ "chaos_lord_melta_smoke.lua": {
+  "grupo": "meltagun",
+  "origem": "fx/chaos/chaos_lord_melta_smoke.lua",
+  "textures": {
+   "VEH_SMOKE_LIGHT.TGA": "veh_smoke_light.png"
+  },
+  "duration": 5.0,
+  "nested": null
+ },
+ "meltagun_unit_hit_combo_sml.lua": {
+  "grupo": "meltagun",
+  "origem": "fx/unit_impact_effects/meltagun_unit_hit_combo_sml.lua",
+  "textures": {
+   "DATA:ART/FX/IMPACT_PLASMA_GLOW_FLASH.TGA": "impact_plasma_glow_flash.png",
+   "ENV_GROUND_SMOKE.TGA": "env_ground_smoke.png",
+   "IMPACT_PLASMA_BURST_1.TGA": "impact_plasma_burst_1.png",
+   "IMPACT_PLASMA_BURST_2.TGA": "impact_plasma_burst_2.png",
+   "LIGHTNING_BEAM_2.TGA": "lightning_beam_2.png",
+   "LIGHTNING_BEAM_3.TGA": "lightning_beam_3.png",
+   "PROJECTILE_MISSILE_GLOW.TGA": "projectile_missile_glow.png"
+  },
+  "duration": 0.5,
+  "nested": null
+ },
+ "meltagun_hvy.events": {
+  "grupo": "meltagun",
+  "origem": "events/space_marines/hitfx/meltagun_hvy.events"
+ },
+ "meltagun_sml.events": {
+  "grupo": "meltagun",
+  "origem": "events/space_marines/hitfx/meltagun_sml.events"
+ },
+ "melta_fire_combo.lua": {
+  "grupo": "meltagun",
+  "origem": "fx/space_marines/temp/melta_fire_combo.lua",
+  "textures": {
+   "ENV_BUILDING_FIRE_GLOW.TGA": "env_building_fire_glow.png",
+   "FIRE_PUFF3.TGA": "fire_puff3.png",
+   "FIRE_PUFF4.TGA": "fire_puff4.png",
+   "SPARK.TGA": "spark.png",
+   "VEH_SMOKE.TGA": "veh_smoke.png"
+  },
+  "duration": 3.0,
+  "nested": null
+ },
+ "melta_residual_fire.lua": {
+  "grupo": "multimelta_mod",
+  "origem": "fx/chaos/melta_residual_fire.lua",
+  "textures": {
+   "FIRE_PUFF4.TGA": "fire_puff4.png",
+   "FIRE_PUFF5.DDS": "fire_puff5.png",
+   "FIRE_PUFF5.TGA": "fire_puff5.png",
+   "SPARK.TGA": "spark.png",
+   "VEH_SMOKE.TGA": "veh_smoke.png"
+  },
+  "duration": 5.0,
+  "nested": null
+ },
+ "multimelta.lua": {
+  "grupo": "multimelta_mod",
+  "origem": "fx/chaos/multimelta.lua",
+  "textures": {
+   "BIA_BIG_FLASH_RING_WHITE.TGA": "bia_big_flash_ring_white.png",
+   "CHAOS/TEXTURES/BOLTER_FLASH_1.DDS": "bolter_flash_1.png",
+   "CHAOS/TEXTURES/POWERFIST_GLOW_01.DDS": "powerfist_glow_01.png",
+   "CHAOS/TEXTURES/SORCEROR_BLAST_1.DDS": "sorceror_blast_1.png",
+   "ELDAR/TEXTURES/AVATAR_SWORD_BEAM_1.DDS": "avatar_sword_beam_1.png",
+   "ELDAR/TEXTURES/ELDAR_GLOW_2.TGA": "eldar_glow_2.png"
+  },
+  "duration": null,
+  "nested": null
+ },
+ "multimelta2.lua": {
+  "grupo": "multimelta_mod",
+  "origem": "fx/chaos/multimelta2.lua",
+  "textures": {
+   "CHAOS/TEXTURES/BOLTER_FLASH_1.DDS": "bolter_flash_1.png",
+   "CHAOS/TEXTURES/SORCEROR_BLAST_1.DDS": "sorceror_blast_1.png",
+   "ELDAR/TEXTURES/AVATAR_SWORD_BEAM_1.DDS": "avatar_sword_beam_1.png",
+   "ELDAR/TEXTURES/ELDAR_GLOW_2.TGA": "eldar_glow_2.png",
+   "ELDAR/TEXTURES/ELDAR_TRAIL3.DDS": "eldar_trail3.png"
+  },
+  "duration": null,
+  "nested": null
+ },
+ "multimelta3.lua": {
+  "grupo": "multimelta_mod",
+  "origem": "fx/chaos/multimelta3.lua",
+  "textures": {
+   "CHAOS/TEXTURES/BOLTER_FLASH_1.DDS": "bolter_flash_1.png",
+   "CHAOS/TEXTURES/SORCEROR_BLAST_1.DDS": "sorceror_blast_1.png",
+   "ELDAR/TEXTURES/AVATAR_SWORD_BEAM_1.DDS": "avatar_sword_beam_1.png",
+   "ELDAR/TEXTURES/BIRGHT_LANCE_BEAM.DDS": "birght_lance_beam.png",
+   "ELDAR/TEXTURES/ELDAR_GLOW_2.TGA": "eldar_glow_2.png",
+   "GENERIC_EFFECTS_ALL/FIRING_COMBOS/TEXTURES/MUZZLE_FLAME.DDS": "muzzle_flame.png"
+  },
+  "duration": null,
+  "nested": null
+ },
+ "multimeltabaseglow.lua": {
+  "grupo": "multimelta_mod",
+  "origem": "fx/chaos/multimeltabaseglow.lua",
+  "textures": {
+   "CHAOS/TEXTURES/POWERFIST_GLOW_01.DDS": "powerfist_glow_01.png"
+  },
+  "duration": null,
+  "nested": null
+ },
+ "multimeltasmall.lua": {
+  "grupo": "multimelta_mod",
+  "origem": "fx/chaos/multimeltasmall.lua",
+  "textures": {
+   "CHAOS/TEXTURES/SORCEROR_BLAST_1.DDS": "sorceror_blast_1.png",
+   "ELDAR/TEXTURES/AVATAR_SWORD_BEAM_3.DDS": "avatar_sword_beam_3.png",
+   "ELDAR/TEXTURES/ELDAR_GLOW_2.TGA": "eldar_glow_2.png",
+   "GENERIC_EFFECTS_ALL/FIRING_COMBOS/TEXTURES/MUZZLE_FLAME.DDS": "muzzle_flame.png",
+   "KWE/TEXTURES_NEW/BEAMS/SOUL_BEAM.DDS": "soul_beam.png"
+  },
+  "duration": null,
+  "nested": null
+ },
+ "melta_muzzle.lua": {
+  "grupo": "multimelta_mod",
+  "origem": "fx/chaos/melta/melta_muzzle.lua",
+  "textures": {
+   "CHAOS/TEXTURES/DARK_OUTER.DDS": "dark_outer.png",
+   "CHAOS/TEXTURES/DARK_OUTER2.DDS": "dark_outer2.png",
+   "MELTA/PERTOL_PUFF5.TGA": "pertol_puff5.png",
+   "MELTA/PYRUM_GLOW2.TGA": "pyrum_glow2.png"
+  },
+  "duration": 0.36,
+  "nested": null
+ },
+ "melta_spray.lua": {
+  "grupo": "multimelta_mod",
+  "origem": "fx/chaos/melta/melta_spray.lua",
+  "textures": {
+   "CHAOS/TEXTURES/DARK_OUTER.DDS": "dark_outer.png",
+   "CHAOS/TEXTURES/DARK_OUTER2.DDS": "dark_outer2.png",
+   "MELTA/PERTOL_PUFF5.TGA": "pertol_puff5.png",
+   "MELTA/PYRUM_GLOW2.TGA": "pyrum_glow2.png"
+  },
+  "duration": 0.4,
+  "nested": null
+ },
+ "multimelta_beam.lua": {
+  "grupo": "multimelta_beam",
+  "origem": "fx/sisters/weapon_fx/multimelta_beam.lua",
+  "textures": {
+   "TEXTURES/A_WYCHGLOW.DDS": "a_wychglow.png",
+   "TEXTURES/ILE_SPRITES/DOT.TGA": "dot.png",
+   "TEXTURES/ILE_SPRITES/SPARK03.TGA": "spark03.png",
+   "TEXTURES/MELTABEAM.TGA": "meltabeam.png",
+   "TEXTURES/SPARK3_HIRES.TGA": "spark3_hires.png"
+  },
+  "duration": 3.0,
+  "nested": null
+ },
+ "multimelta_impact.lua": {
+  "grupo": "multimelta_beam",
+  "origem": "fx/sisters/weapon_fx/multimelta_impact.lua",
+  "textures": {
+   "FIRE_PUFF4.DDS": "fire_puff4.png",
+   "FIRE_PUFF4.TGA": "fire_puff4.png",
+   "TEXTURES/ILE_SPRITES/DOT.TGA": "dot.png",
+   "TEXTURES/ILE_SPRITES/SPARK03.TGA": "spark03.png",
+   "TEXTURES/SPARK3_HIRES.TGA": "spark3_hires.png"
+  },
+  "duration": 1.0,
+  "nested": null
+ },
+ "multimelta_muzzle_idle.lua": {
+  "grupo": "multimelta_beam",
+  "origem": "fx/sisters/weapon_fx/multimelta_muzzle_idle.lua",
+  "textures": {
+   "TEXTURES/ILE_SPRITES/A_343SMOKE_01.TGA": "a_343smoke_01.png",
+   "TEXTURES/ILE_SPRITES/SPARK03.TGA": "spark03.png",
+   "TEXTURES/SPARK3_HIRES.TGA": "spark3_hires.png"
+  },
+  "duration": 5.0,
+  "nested": null
+ }
+}

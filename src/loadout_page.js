@@ -1,0 +1,169 @@
+// Página de loadout (/loadout.html): escolha da arma principal com o marine (qualquer capítulo/legião) segurando a arma, ficha com as barras e "Testar disparo".
+// A escolha vale para todas as facções e fica em localStorage ('w40k_weapon', src/weapons.js); o jogo a aplica no próximo spawn.
+import * as THREE from 'three';
+import { createMarine, loadMarines, loadWeaponAssets } from './marine.js';
+import { CHAPTERS } from './chapters.js';
+import { WEAPONS, WEAPON_IDS, statRows, loadWeaponChoice, saveWeaponChoice, HeatState } from './weapons.js';
+import { WeaponFx } from './weapon_fx.js';
+import { initAudio, playShot, playReload, playMeltagun, playMeltaImpact, multimeltaOn, multimeltaOff, preloadMelta } from './audio.js';
+
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; };
+const PREVIEW_KEY = 'w40k_loadout_chapter';
+let chapterKey = 'ultramarines';
+try { const k = sessionStorage.getItem(PREVIEW_KEY); if (CHAPTERS[k]) chapterKey = k; } catch { /* sem sessionStorage */ }
+let weaponId = loadWeaponChoice();
+
+await Promise.all([loadMarines([CHAPTERS[chapterKey].model]), loadWeaponAssets()]);
+$('load').remove();
+
+// ---- viewer ----
+const host = $('view');
+const renderer = new THREE.WebGLRenderer({ antialias: false });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+host.appendChild(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x14161b);
+scene.add(new THREE.AmbientLight(0xffffff, 1.5));
+const key = new THREE.DirectionalLight(0xfff0d8, 2.2); key.position.set(2, 4, 4); scene.add(key);
+const rim = new THREE.DirectionalLight(0x6a8cff, 1.0); rim.position.set(-3, 2, -3); scene.add(rim);
+const floor = new THREE.Mesh(new THREE.CircleGeometry(14, 48), new THREE.MeshBasicMaterial({ color: 0x1a1c22 })); floor.rotation.x = -Math.PI / 2; scene.add(floor);
+const grid = new THREE.GridHelper(28, 28, 0x2c3038, 0x22252b); grid.position.y = 0.005; scene.add(grid);
+const cam = new THREE.PerspectiveCamera(32, 1, 0.1, 80);
+let dist = 5.2, yaw = 0.75, drag = null;
+const fx = new WeaponFx(scene);
+
+let marine = null;
+function buildMarine() {
+  if (marine) { scene.remove(marine.root, marine.shadow); }
+  fx.clear(); multimeltaOff();
+  marine = createMarine(CHAPTERS[chapterKey].model, null, null, 'bolter', null);
+  scene.add(marine.root, marine.shadow);
+  applyWeapon(false);
+}
+
+function resize() { const w = host.clientWidth, h = host.clientHeight; renderer.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); }
+addEventListener('resize', resize); resize();
+const cv = renderer.domElement;
+cv.addEventListener('pointerdown', (e) => { drag = e.clientX; cv.setPointerCapture(e.pointerId); });
+cv.addEventListener('pointermove', (e) => { if (drag !== null) { yaw += (e.clientX - drag) * 0.01; drag = e.clientX; } });
+cv.addEventListener('pointerup', () => { drag = null; });
+cv.addEventListener('wheel', (e) => { e.preventDefault(); dist = Math.min(9, Math.max(2, dist * (1 + Math.sign(e.deltaY) * 0.08))); }, { passive: false });
+
+// ---- teste de disparo: mesmas regras do jogo (cadência, pente/recarga, calor) ----
+let holding = false, pendingShot = false, ammo = WEAPONS[weaponId].mag || 0, reloadT = -1, cooldown = 0, heat = null, audioOn = false;
+const isChaos = () => CHAPTERS[chapterKey].side !== 'loyalist';
+function wake() { if (audioOn) return; audioOn = true; initAudio(); preloadMelta(); }
+function resetTest() {
+  const w = WEAPONS[weaponId]; ammo = w.mag || 0; reloadT = -1; cooldown = 0; pendingShot = false; heat = w.heat ? new HeatState(w) : null;
+  multimeltaOff(); fx.clear();
+}
+function startReload() { reloadT = 0; playReload(); }
+
+const _from = new THREE.Vector3(), _dir = new THREE.Vector3(), _to = new THREE.Vector3(), _n = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
+// ponto de impacto: o chão (y = 0) ou, se o cano aponta para cima/longe, uma parede imaginária a `maxLen`
+function aimTarget(maxLen) {
+  marine.muzzleWorld(_from); marine.barrelDir(_dir);
+  let t = maxLen; _n.copy(_dir).negate();
+  if (_dir.y < -0.01) { const tf = (0.02 - _from.y) / _dir.y; if (tf > 0 && tf < t) { t = tf; _n.copy(_up); } }
+  _to.copy(_from).addScaledVector(_dir, t);
+}
+
+const st = {
+  speed: 0, moveRel: 0, grounded: true, groundY: 0, firing: false, ads: true, aimPoint: null, reload: -1,
+  onShot() {
+    const w = WEAPONS[weaponId];
+    if (w.kind === 'projectile') { ammo--; playShot(isChaos()); if (ammo <= 0) startReload(); }
+    else if (w.kind === 'hitscan') { ammo--; cooldown = 1 / w.rate; playMeltagun(0); if (ammo <= 0) startReload(); }
+  },
+  onMuzzle() {   // a arma já está na pose de tiro: o jato da meltagun sai agora
+    if (WEAPONS[weaponId].kind === 'hitscan') { aimTarget(Math.min(WEAPONS[weaponId].maxRange, 12)); fx.fireMeltagun(_from, _to, true, _n); playMeltaImpact(0); }
+  },
+};
+
+const status = $('status'), meter = $('meter'), meterBar = meter.firstElementChild;
+let last = 0;
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const w = WEAPONS[weaponId];
+  if (reloadT >= 0) { reloadT += dt; if (reloadT >= w.reload) { reloadT = -1; ammo = w.mag; } }
+  cooldown = Math.max(0, cooldown - dt);
+  let fire = false, beamOn = false;
+  if (w.kind === 'projectile') fire = holding && reloadT < 0 && ammo > 0;
+  else if (w.kind === 'hitscan') { fire = pendingShot && reloadT < 0 && ammo > 0 && cooldown <= 0; pendingShot = false; }
+  else { beamOn = heat.update(dt, holding); fire = beamOn; }
+  st.firing = fire; st.reload = reloadT >= 0 ? reloadT / w.reload : -1;
+  marine.root.rotation.y = yaw;
+  marine.update(dt, st);
+  if (w.kind === 'beam') {
+    if (beamOn) {
+      aimTarget(w.range); fx.fireBeam(true, _from, _to, true, _n, dt); multimeltaOn(); playMeltaImpact(0);
+    } else { fx.fireBeam(false); multimeltaOff(); }
+    marine.muzzleWorld(_from); marine.barrelDir(_dir); fx.vent(heat.locked, _from, _dir, dt);
+  }
+  fx.update(dt);
+  // estado na tela
+  if (w.kind === 'beam') {
+    meter.style.display = 'block'; meterBar.style.width = `${Math.round(heat.frac * 100)}%`;
+    status.className = heat.locked ? 'warn' : ''; status.textContent = heat.locked ? 'OVERHEATED' : 'HEAT';
+  } else {
+    meter.style.display = 'none';
+    status.className = reloadT >= 0 ? 'warn' : ''; status.textContent = reloadT >= 0 ? 'RELOADING' : `${ammo} / ${w.mag}`;
+  }
+  cam.position.set(0, 1.4 + (dist - 4) * 0.05, dist); cam.lookAt(0, 1.05, 0);
+  renderer.render(scene, cam);
+  requestAnimationFrame(loop);
+}
+
+// ---- painel ----
+const sel = $('chapter');
+for (const [side, label] of [['loyalist', 'Space Marines'], ['chaos', 'Chaos Legions']]) {
+  const g = el('optgroup'); g.label = label;
+  for (const [k, c] of Object.entries(CHAPTERS)) if (c.side === side) { const o = el('option', '', c.name); o.value = k; g.appendChild(o); }
+  sel.appendChild(g);
+}
+sel.value = chapterKey;
+sel.onchange = async () => {
+  chapterKey = sel.value; try { sessionStorage.setItem(PREVIEW_KEY, chapterKey); } catch { /* ok */ }
+  status.textContent = 'LOADING…';
+  await loadMarines([CHAPTERS[chapterKey].model]);
+  buildMarine();
+};
+
+const cards = {};
+for (const id of WEAPON_IDS) {
+  const w = WEAPONS[id], b = el('button', 'card', `<b>${w.name}</b><span>${w.desc}</span>`);
+  b.onclick = () => { wake(); choose(id); };
+  $('cards').appendChild(b); cards[id] = b;
+}
+function renderStats() {
+  const box = $('stats'); box.innerHTML = '';
+  for (const r of statRows(WEAPONS[weaponId])) box.appendChild(el('div', 'stat', `<u>${r.label}</u><div class="bar"><i style="width:${Math.round(r.bar * 100)}%"></i></div><em>${r.text}</em>`));
+}
+let toastT = 0;
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2600); }
+function applyWeapon(announce) {
+  const ok = marine.setPrimary(weaponId);
+  for (const id of WEAPON_IDS) cards[id].classList.toggle('on', id === weaponId);
+  $('note').textContent = ok ? '' : 'No model for this weapon on this armour yet: showing the bolter.';
+  $('test').textContent = weaponId === 'meltagun' ? 'Test fire (click)' : 'Test fire (hold)';
+  renderStats(); resetTest();
+  if (announce) toast(`${WEAPONS[weaponId].name} equipped. Takes effect on your next spawn.`);
+}
+function choose(id) {
+  if (id === weaponId) return;
+  weaponId = id; saveWeaponChoice(id); applyWeapon(true);
+}
+
+// botão "Testar disparo" e barra de espaço
+const press = () => { wake(); holding = true; pendingShot = true; };
+const release = () => { holding = false; };
+const tb = $('test');
+tb.addEventListener('pointerdown', (e) => { e.preventDefault(); tb.setPointerCapture(e.pointerId); press(); });
+tb.addEventListener('pointerup', release); tb.addEventListener('pointercancel', release); tb.addEventListener('lostpointercapture', release);
+addEventListener('keydown', (e) => { if (e.code === 'Space' && !e.repeat) { e.preventDefault(); press(); } });
+addEventListener('keyup', (e) => { if (e.code === 'Space') release(); });
+addEventListener('blur', release);
+
+buildMarine();
+last = performance.now(); requestAnimationFrame(loop);
+window.__loadout = { get marine() { return marine; }, fx, choose, WEAPONS };   // depuração

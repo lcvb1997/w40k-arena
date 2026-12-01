@@ -2,5 +2,5 @@
 // painter.html (Army Painter) fica fora do build enquanto estiver em pausa.
 export default {
   base: './',
-  build: { rollupOptions: { input: { main: 'index.html' } } },
+  build: { rollupOptions: { input: { main: 'index.html', loadout: 'loadout.html' } } },
 };
