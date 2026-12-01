@@ -82,8 +82,9 @@ function psxify(root, tint, painted = null) {
     if (!o.isMesh) return;
     const old = o.material;
     let map = old.map || null;
-    if (map && tint) map = tintTexture(map, tint);
-    if (map && painted?.has(map)) map = painted.get(map);
+    const own = String(old.name).startsWith('um_');   // tabardo/crista dos Ultramarines: textura própria, sem recolorir
+    if (map && tint && !own) map = tintTexture(map, tint);
+    if (map && !own && painted?.has(map)) map = painted.get(map);
     if (map) { map.magFilter = map.minFilter = THREE.NearestFilter; map.generateMipmaps = false; map.needsUpdate = true; }
     o.material = psxMaterial({ color: old.color.clone(), map });
     o.frustumCulled = false; // SkinnedMesh: bounding box do repouso não vale na pose animada
@@ -201,8 +202,10 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
   // gravidade, atrasa quando o marine anda/gira e é empurrado para fora das pernas, braços e tronco (cápsulas que seguem os ossos).
   const spine2E = rig.find((e) => e.name === 'bip01_spine2');
   let cloth = null;
-  model.traverse((o) => { if (o.isMesh && !o.isSkinnedMesh && o.name === 'lord_cloak') cloth = o; });
-  const CL = { on: false, ready: false };
+  model.traverse((o) => { if (o.isMesh && !o.isSkinnedMesh && (o.name === 'lord_cloak' || o.name === 'UM_TabardCloth')) cloth = o; });
+  // Tabardo dos Ultramarines ('UM_TabardCloth', tools/dow/add_um_tabard.py): o MESMO pano, mas na FRENTE: preso à pélvis (linha de cima), com o alvo de repouso
+  // dado pela pele pélvis/coxas (extras bones/w), sem colisores (o alvo já acompanha as pernas) e sem o plano das costas. Só balança, atrasa e se dobra.
+  const CL = { on: false, ready: false, tab: cloth?.name === 'UM_TabardCloth' };
   if (cloth && spine2E) {
     cloth.geometry = cloth.geometry.clone();   // a geometria do .glb é compartilhada entre os clones
     cloth.frustumCulled = false;
@@ -228,7 +231,13 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
     const B = (n) => model.getObjectByName(n);
     model.updateMatrixWorld(true);
     const pinned = new Uint8Array(np); for (const i of pin) pinned[i] = 1;
-    const pinLocal = pin.map((i) => spine2E.bone.worldToLocal(rest[i].clone().applyMatrix4(model.matrixWorld)));
+    CL.pinBone = CL.tab ? (B('bip01_pelvis') || spine2E.bone) : spine2E.bone;
+    const pinLocal = pin.map((i) => CL.pinBone.worldToLocal(rest[i].clone().applyMatrix4(model.matrixWorld)));
+    // tabardo: alvo = pendurado na vertical da sua presa (offset de repouso no mundo), girado só pela direção da linha de cima (guinada) -> sempre cai para baixo
+    const restW = CL.tab ? rest.map((r) => r.clone().applyMatrix4(model.matrixWorld)) : null;
+    const hang = CL.tab ? restW.map((r, i) => r.clone().sub(restW[pin[cloth.userData.anchor[i]]])) : null;
+    const anchorK = CL.tab ? cloth.userData.anchor.map((a) => a) : null;
+    if (CL.tab) CL.e0 = restW[pin[pin.length - 1]].clone().sub(restW[pin[0]]).setY(0).normalize();
     // forma de repouso: cada partícula tem um ALVO (a capa na pose de repouso presa ao corpo: parte de cima no peito, de baixo no quadril) que a puxa de volta
     const pelvisB = B('bip01_pelvis') || spine2E.bone;
     const locHi = rest.map((r) => spine2E.bone.worldToLocal(r.clone().applyMatrix4(model.matrixWorld)));
@@ -245,11 +254,11 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
       ['bip01_r_calf', 'bip01_r_foot', 0.19, 0.13], ['bip01_r_foot', 'bip01_r_toe0', 0.17, 0.14],
       ['bip01_l_upperarm', 'bip01_l_forearm', 0.13], ['bip01_l_forearm', 'bip01_l_hand', 0.11],
       ['bip01_r_upperarm', 'bip01_r_forearm', 0.13], ['bip01_r_forearm', 'bip01_r_hand', 0.11],
-    ].map(([a, b, r, ob = 0]) => ({ A: B(a), B: B(b), r: r + 0.03, ob, a: new THREE.Vector3(), b: new THREE.Vector3() })).filter((c) => c.A && c.B);
+    ].map(([a, b, r, ob = 0]) => ({ A: B(a), B: B(b), r: r + 0.03, ob, a: new THREE.Vector3(), b: new THREE.Vector3() })).filter((c) => c.A && c.B && !CL.tab);
     Object.assign(CL, {
-      on: true, np, rest, tris, cons, bends, weld, pin, pinned, pinLocal, caps: CAPS, locHi, locLo, upW, pelvisB, T: rest.map(() => new THREE.Vector3()),
+      on: true, np, rest, tris, cons, bends, weld, pin, pinned, pinLocal, hang, anchorK, caps: CAPS, locHi, locLo, upW, pelvisB, T: rest.map(() => new THREE.Vector3()),
       P: rest.map(() => new THREE.Vector3()), Q: rest.map(() => new THREE.Vector3()), L: rest.map(() => new THREE.Vector3()), N: rest.map(() => new THREE.Vector3()),
-      pw: pin.map(() => new THREE.Vector3()), inv: new THREE.Matrix4(), org: new THREE.Vector3(),
+      pw: pin.map(() => new THREE.Vector3()), q: new THREE.Quaternion(), inv: new THREE.Matrix4(), org: new THREE.Vector3(),
     });
   }
   const _kd = new THREE.Vector3(), _ke = new THREE.Vector3(), _kf = new THREE.Vector3(), _kfw = new THREE.Vector3();
@@ -259,9 +268,13 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
     dt = Math.min(dt, 1 / 20);
     root.updateMatrixWorld(true);
     const { P, Q, np, cons, bends, pinned, pin } = CL;
-    for (let k = 0; k < pin.length; k++) CL.pw[k].copy(CL.pinLocal[k]).applyMatrix4(spine2E.bone.matrixWorld);
+    for (let k = 0; k < pin.length; k++) CL.pw[k].copy(CL.pinLocal[k]).applyMatrix4(CL.pinBone.matrixWorld);
     const fwd = _kfw.set(0, 0, 1).transformDirection(model.matrixWorld);   // frente do modelo no mundo
-    for (let i = 0; i < np; i++) CL.T[i].copy(CL.locLo[i]).applyMatrix4(CL.pelvisB.matrixWorld).lerp(_kd.copy(CL.locHi[i]).applyMatrix4(spine2E.bone.matrixWorld), CL.upW[i]).addScaledVector(fwd, -CLOTH_HEM * (1 - CL.upW[i]));   // a barra fica um pouco mais atrás, longe das botas
+    if (CL.tab) {   // alvo = pendurado na vertical de cada presa; só gira (guinada) com a linha de cima
+      _kd.copy(CL.pw[pin.length - 1]).sub(CL.pw[0]).setY(0).normalize();
+      CL.q.setFromUnitVectors(CL.e0, _kd);
+      for (let i = 0; i < np; i++) CL.T[i].copy(CL.hang[i]).applyQuaternion(CL.q).add(CL.pw[CL.anchorK[i]]);
+    } else for (let i = 0; i < np; i++) CL.T[i].copy(CL.locLo[i]).applyMatrix4(CL.pelvisB.matrixWorld).lerp(_kd.copy(CL.locHi[i]).applyMatrix4(spine2E.bone.matrixWorld), CL.upW[i]).addScaledVector(fwd, -CLOTH_HEM * (1 - CL.upW[i]));   // a barra fica um pouco mais atrás, longe das botas
     for (const c of CL.caps) { c.A.getWorldPosition(c.a); c.B.getWorldPosition(c.b); if (c.ob) { c.a.addScaledVector(fwd, -c.ob); c.b.addScaledVector(fwd, -c.ob); } }
     CL.org.setFromMatrixPosition(model.matrixWorld);
     if (!CL.ready || CL.pw[0].distanceToSquared(P[pin[0]]) > 4) {   // primeira vez ou teleporte
@@ -277,14 +290,15 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
         if (_kd.lengthSq() > CLOTH_VMAX * CLOTH_VMAX) _kd.setLength(CLOTH_VMAX);   // sem teletransporte através dos colisores (pulo/queda)
         Q[i].copy(P[i]);
         P[i].add(_kd); P[i].y -= CLOTH_G * h * h;
-        P[i].addScaledVector(_ke.copy(CL.T[i]).sub(P[i]), CLOTH_SHAPE);                                  // volta suave ao formato da capa
+        P[i].addScaledVector(_ke.copy(CL.T[i]).sub(P[i]), CL.tab ? 0.16 : CLOTH_SHAPE);                                  // volta suave ao formato da capa
         _ke.copy(P[i]).sub(CL.T[i]);
-        if (_ke.lengthSq() > CLOTH_MAXDEV * CLOTH_MAXDEV) P[i].copy(CL.T[i]).addScaledVector(_ke.setLength(CLOTH_MAXDEV), 1);   // nunca longe do alvo
+        const mdev = CL.tab ? 0.07 : CLOTH_MAXDEV;
+        if (_ke.lengthSq() > mdev * mdev) P[i].copy(CL.T[i]).addScaledVector(_ke.setLength(mdev), 1);   // nunca longe do alvo
       }
       for (let k = 0; k < pin.length; k++) { P[pin[k]].copy(CL.pw[k]); Q[pin[k]].copy(CL.pw[k]); }
       for (let it = 0; it < CLOTH_ITER; it++) {
         for (const c of cons) solve(P, c, pinned, 1);
-        for (const c of bends) solve(P, c, pinned, CLOTH_BEND);
+        for (const c of bends) solve(P, c, pinned, CL.tab ? 0.8 : CLOTH_BEND);
         for (let i = 0; i < np; i++) {   // colisão: sai de dentro das cápsulas e do chão
           if (pinned[i]) continue;
           const p = P[i];
@@ -298,7 +312,7 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
           }
           const dz = _kd.set(0, 0, 1).transformDirection(model.matrixWorld);   // frente do modelo no mundo
           const d = _kf.copy(p).sub(CL.org).dot(dz);
-          if (d > CLOTH_BACK) p.addScaledVector(dz, CLOTH_BACK - d);        // a capa nunca passa para a frente do plano das costas (pulo: não enrola na cabeça)
+          if (!CL.tab && d > CLOTH_BACK) p.addScaledVector(dz, CLOTH_BACK - d);        // a capa nunca passa para a frente do plano das costas (pulo: não enrola na cabeça)
           if (p.y < groundY + 0.02) p.y = groundY + 0.02;
         }
       }

@@ -348,7 +348,7 @@ export function applyLoadout(model, lo) {
   }
   for (const m of Object.values(st.meshes)) if (!activeIds.has(m.name.slice(8))) m.visible = false;
   model.traverse((o) => {
-    if (!o.isMesh || o.name.startsWith('variant_')) return;
+    if (!o.isMesh || o.name.startsWith('variant_') || o.name.startsWith('UM_')) return;   // UM_Tabard/UM_Crest têm textura própria (tools/dow/add_um_tabard.py)
     if (o.material?.map !== undefined) { o.material.map = st.main; o.material.needsUpdate = true; }
     if (o.name.startsWith('Space_Marine_Torso')) { o.visible = false; return; } // o corpo é montado com os pedaços (torso/braços/pernas)
     for (const k in meshOf) if (o.name.startsWith(meshOf[k])) o.visible = !shapeOf(lo, k) && lo.show?.[k] !== false;

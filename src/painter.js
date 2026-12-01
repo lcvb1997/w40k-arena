@@ -120,7 +120,7 @@ export function buildPainted(root, scheme, base, modelKey = null) {
   const out = new Map(), seen = new Set();
   root.traverse((o) => {
     const map = o.isMesh && o.material?.map;
-    if (!map?.image || seen.has(map)) return; seen.add(map);
+    if (!map?.image || seen.has(map) || String(o.material.name).startsWith('um_')) return; seen.add(map);   // tabardo/crista dos Ultramarines: textura própria, sem máscara de team colour
     const set = maskSetFor(o.material.name, modelKey), ck = map.uuid + '|' + set + '|' + sig;
     if (paintedCache.has(ck)) { out.set(map, paintedCache.get(ck)); return; }
     const tex = paintTexture(map, MASKS.get(set), MASKMETA[set], scheme, changed, badgeChanged);
