@@ -5,13 +5,15 @@
 import { CHAPTERS } from './chapters.js';
 import { sanitizeScheme } from './paint_wire.js';
 const HP = 100, RESPAWN_MS = 4000, REGEN_DELAY = 4000, REGEN = 12, MAX_DMG = 60, ASSIST_MS = 10000;   // mesmos números do Battle (regenera 12/s após 4 s sem dano)
+// rede: estados de movimento vão em lotes; quem está além de NEAR_DIST (m) recebe só 1 em cada LOD_EVERY atualizações
+const STATE_FLUSH_MS = 40, NEAR_DIST = 45, LOD_EVERY = 4;
 const teamOf = (chapter) => (CHAPTERS[chapter]?.side === 'chaos' ? 'chaos' : 'loyal');
 const cleanName = (s) => String(s || '').replace(/[^A-Za-z0-9_.\-]/g, '').slice(0, 16);
 const cleanKey = (s) => String(s || '').replace(/[^a-z_]/g, '').slice(0, 24);
 const pub = (p) => ({ id: p.id, name: p.name, chapter: p.chapter, ready: p.ready, inMatch: p.inMatch, paint: p.paint || null });
 
 export class Room {
-  constructor({ max = 16, goal = 50 } = {}) {
+  constructor({ max = 32, goal = 50 } = {}) {
     this.max = max; this.goal = goal; this.players = new Map(); this.nextId = 1; this.phase = 'lobby';
     this.score = { loyal: 0, chaos: 0 }; this.t0 = 0; this.timers = new Set();
   }
@@ -66,6 +68,11 @@ export class Room {
     if ([...this.players.values()].every((p) => p.ready)) this.startMatch();
   }
 
+  flushStates() {
+    this.flushT = null;
+    for (const p of this.players.values()) if (p.q?.length) { const s = p.q; p.q = null; if (p.inMatch) p.conn.send({ t: 'sb', s }); }
+  }
+
   hostId() { return this.players.keys().next().value ?? null; }   // o mais antigo ainda conectado
 
   broadcastLobby() {
@@ -115,8 +122,16 @@ export class Room {
         } else if (m.t === 'hit') { room.hit(me, m);
         } else if (m.t === 'st') {
           room.stIn = (room.stIn || 0) + 1; if (!me.inMatch) { room.stDrop = (room.stDrop || 0) + 1; return; }   // diagnóstico
-          m.id = me.id;
-          for (const p of room.players.values()) if (p !== me && p.inMatch) p.conn.send(m);
+          if (!Array.isArray(m.d) || m.d.length !== 12) return;
+          me.x = +m.d[0]; me.z = +m.d[2]; me.n = (me.n || 0) + 1;
+          const e = [me.id, ...m.d], far = me.n % LOD_EVERY !== 0;
+          // não repassa na hora: junta em lotes (um envio por jogador a cada STATE_FLUSH_MS) e manda quem está longe a uma taxa menor
+          for (const p of room.players.values()) {
+            if (p === me || !p.inMatch) continue;
+            if (far && p.x !== undefined && Math.hypot(p.x - me.x, p.z - me.z) > NEAR_DIST) continue;
+            (p.q ||= []).push(e);
+          }
+          room.flushT ||= setTimeout(() => room.flushStates(), STATE_FLUSH_MS);
         } else if (m.t === 'vox') {   // fala da roda de comunicação: só os aliados (mesmo time) na partida ouvem; cada um ajusta volume/pan pela distância
           const i = m.i | 0; if (!me.inMatch || i < 0 || i > 3) return;
           for (const p of room.players.values()) if (p !== me && p.inMatch && p.team === me.team) p.conn.send({ t: 'vox', id: me.id, i });

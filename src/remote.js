@@ -23,7 +23,8 @@ class RemoteUnit {
     battle.scene.add(this.marine.root, this.marine.shadow);
     this.marine.root.visible = this.marine.shadow.visible = false;   // só aparece quando chega o primeiro estado
   }
-  apply(m) {
+  apply(e) {   // e = [id, x, y, z, facing, speed, moveRel, flags, groundY, reload, aimX, aimY, aimZ]
+    const m = { x: e[1], y: e[2], z: e[3], f: e[4], s: e[5], m: e[6], g: e[7] & 1, ads: e[7] & 2, fi: e[7] & 4, gy: e[8], rl: e[9], a: [e[10], e[11], e[12]] };
     const t = this.tgt; t.x = m.x; t.y = m.y; t.z = m.z; t.f = m.f;
     const s = this.st, wasG = s.grounded;
     if (this.got && this.cam) { // pulo/aterrissagem de outro jogador: volume pela distância
@@ -60,14 +61,14 @@ class RemoteUnit {
 
 export class RemotePlayers {
   constructor(battle, net, onChange) { this.battle = battle; this.net = net; this.map = new Map(); this.onChange = onChange; }
-  state(m) {
-    let u = this.map.get(m.id);
+  state(id, e) {
+    let u = this.map.get(id);
     if (!u) {
-      const info = this.net.player(m.id); if (!info) return;
-      u = new RemoteUnit(this.battle, info); this.map.set(m.id, u);
+      const info = this.net.player(id); if (!info) return;
+      u = new RemoteUnit(this.battle, info); this.map.set(id, u);
       this.battle.bots.push(u); this.battle.units.push(u);
     }
-    u.apply(m);
+    u.apply(e);
   }
   remove(id) {
     const u = this.map.get(id); if (!u) return;

@@ -463,7 +463,7 @@ async function lobbyEnter(how) {
 }
 net.on('lobby', lobbyRender)
   .on('start', () => { if (state === 'menu' || state === 'over') { mp = true; startPlay(); } })
-  .on('st', (m) => { if (mp) { try { remotes.state(m); } catch (e) { console.error(e); } } })
+  .on('sb', (m) => { if (mp) for (const e of m.s) { try { remotes.state(e[0], e); } catch (err) { console.error(err); } } })   // lote de estados: [[id, ...d], ...]
   .on('vox', (m) => {   // fala de um aliado: volume e pan pela distância até ele
     const u = remotes.map.get(m.id); if (!u || !u.got || !u.alive || !WHEEL[m.i]) return;
     const dx = u.pos.x - battle.camPos.x, dz = u.pos.z - battle.camPos.z, dd = Math.hypot(dx, dz) || 1;
@@ -544,9 +544,10 @@ function frame() {
     if (sendT <= 0) {
       sendT = 1 / SEND_HZ;
       const r = (v) => Math.round(v * 100) / 100, p = player.pos;
-      net.send({ t: 'st', x: r(p.x), y: r(p.y), z: r(p.z), f: r(player.facing), s: r(player.speed), m: r(moveRel), g: player.grounded ? 1 : 0, gy: r(player.groundY),
-        ads: cam.zoomWant > 0 ? 1 : 0, fi: state === 'play' && bolterFiring() && !battle.playerDead ? 1 : 0,
-        rl: reloadT > 0 ? r(1 - reloadT / RELOAD_TIME) : -1, a: [r(_aim.x), r(_aim.y), r(_aim.z)] });
+      // formato compacto (ver remote.js, decodeSt): [x, y, z, facing, speed, moveRel, flags(1=chão 2=mira 4=atirando), groundY, reload, aimX, aimY, aimZ]
+      net.send({ t: 'st', d: [r(p.x), r(p.y), r(p.z), r(player.facing), r(player.speed), r(moveRel),
+        (player.grounded ? 1 : 0) | (cam.zoomWant > 0 ? 2 : 0) | (state === 'play' && bolterFiring() && !battle.playerDead ? 4 : 0),
+        r(player.groundY), reloadT > 0 ? r(1 - reloadT / RELOAD_TIME) : -1, r(_aim.x), r(_aim.y), r(_aim.z)] });
     }
   }
   meleeTick();

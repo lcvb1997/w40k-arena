@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { Room } from '../src/room.js';
 
-const PORT = +process.env.PORT || 8787, MAX = +process.env.MAX_PLAYERS || 16;
+const PORT = +process.env.PORT || 8787, MAX = +process.env.MAX_PLAYERS || 32;
 const DIST = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../dist');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.glb': 'model/gltf-binary',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };

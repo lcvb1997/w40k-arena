@@ -55,7 +55,7 @@ npm run build
 npm run server     # serves dist/ and a WebSocket room on port 8787
 ```
 
-Set `PORT` and `MAX_PLAYERS` environment variables to change the port (default `8787`) and player cap (default `16`).
+Set `PORT` and `MAX_PLAYERS` environment variables to change the port (default `8787`) and player cap (default `32`).
 
 ### Deployment
 
