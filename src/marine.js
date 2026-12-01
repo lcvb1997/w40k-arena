@@ -100,7 +100,9 @@ export async function loadWeaponAssets() {
 // Animações por arma (tools/dow/bake_ua.py a partir do space_marine_tactical.whm do UA; no UA, space_marine_tactical.whe): a multi-melta é arma PESADA ('hvy'): tiro do canhão de
 // plasma (idle_firing_plasma_cannon) e, parado/correndo, a postura de arma pesada (heavy_idle/heavy_run: inferido da classe 'hvy', o mapeamento não é legível no .whe);
 // a meltagun é arma de assalto ('aslt'): tiro do lança-chamas (idle_firing_flamer), parado/correndo como o bolter. Bolter: fire / idle_1 / run_3.
-const WEAPON_ANIM = { meltagun: { fire: 'flamer_fire' }, multimelta: { fire: 'heavy_fire', idle: 'heavy_idle', run: 'heavy_run' } };
+// pad: quanto do ajuste de ombreiras do bolter (PAD_*, calibrado para o braço cruzando o peito) vale com a arma: as poses do DoW de lança-chamas/arma pesada já carregam a ombreira
+// certa na própria animação (0 = segue a animação; 1 = ajuste do bolter).
+const WEAPON_ANIM = { meltagun: { fire: 'flamer_fire', pad: 0 }, multimelta: { fire: 'heavy_fire', idle: 'heavy_idle', run: 'heavy_run', pad: 0 } };
 // boca do cano (markers do DoW; a multi-melta tem dois canos: usa o ponto médio) no referencial da família
 const MUZZLE_MARKERS = { meltagun: ['marker_melta_gun_muzzle'], multimelta: ['marker_melta_barrel_1', 'marker_melta_barrel_2'] };
 
@@ -511,7 +513,7 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
   function useWeaponAnim(id) {
     const an = WEAPON_ANIM[id], w = WEAPONS[id], f = an?.fire && clips[an.fire];
     FIRE = f || clips.fire; FIRE_RATE = f ? Math.min(3.2, Math.max(0.8, (f.duration * w.rate) / 0.9)) : 3.2;
-    IDLE_A = (an?.idle && clips[an.idle]) || IDLE_B; RUN_A = (an?.run && clips[an.run]) || RUN_B;
+    IDLE_A = (an?.idle && clips[an.idle]) || IDLE_B; RUN_A = (an?.run && clips[an.run]) || RUN_B; padK = an?.pad ?? 1;
   }
   function setPrimary(id, calib = null) {   // calib (opcional): ajuste fino a usar no lugar do salvo (página de calibração)
     if (id === primary && !calib) return true;
@@ -595,7 +597,7 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
   // idle_1 = idle de pé do DoW com o bolter junto ao peito (aim_idle é overlay de mira: braços abertos e raiz girando 360°)
   // run_3: tronco menos curvado (~30°) e mão esquerda sempre no bolter; run_1 chega a 50° e 20° de lado
   const IDLE_B = clips.idle_1, RUN_B = clips.run_3;
-  let FIRE = clips.fire, IDLE_A = IDLE_B, RUN_A = RUN_B;   // clips em uso: ver useWeaponAnim
+  let FIRE = clips.fire, IDLE_A = IDLE_B, RUN_A = RUN_B, padK = 1;   // clips em uso: ver useWeaponAnim
   // com a Chainsword: postura e corrida de corpo a corpo do DoW (melee_idle_1 / melee_run)
   const IDLE_M = meleeClips['marine:melee_idle_1'], RUN_M = meleeClips['marine:melee_run'];
   const MELEE_IN = 0.12, MELEE_OUT = 0.2; // s: entrada e saída do golpe por cima da postura/corrida
@@ -757,7 +759,7 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
       // ombreiras: na pose de tiro o braço cruza o peito e arrastava a ombreira para dentro do torso (buraco).
       // Enquanto a pose de tiro vale, a ombreira acompanha a orientação do peito (spine2) em vez da do braço.
       if (e.name === 'bip01_spine2') _chest.copy(_a);
-      else if (PAD.test(e.name) && s.fireW > 0.001) _a.slerp(_chest, s.fireW);
+      else if (PAD.test(e.name) && s.fireW * padK > 0.001) _a.slerp(_chest, s.fireW * padK);
       e.A.copy(_a);
     }
     if (rw && rl.ok) reloadArms(rw, rlp);
@@ -769,8 +771,9 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
       else e.bone.quaternion.copy(e.W);
       // ombreira afastada para fora do ombro (direção lateral no espaço do modelo, convertida para o espaço do osso pai)
       if (e.side && e.parent) {
-        _v3.set(e.side * PAD_OUT * s.fireW, PAD_UP * s.fireW, -PAD_BACK * s.fireW).applyQuaternion(_pw.copy(e.parent.W).invert());
-        e.bone.position.copy(e.restPos).add(_v3); e.bone.scale.setScalar(1 + PAD_SCALE * s.fireW);
+        const pk = s.fireW * padK;
+        _v3.set(e.side * PAD_OUT * pk, PAD_UP * pk, -PAD_BACK * pk).applyQuaternion(_pw.copy(e.parent.W).invert());
+        e.bone.position.copy(e.restPos).add(_v3); e.bone.scale.setScalar(1 + PAD_SCALE * pk);
       }
     }
     // oscilação do quadril (bip01)
