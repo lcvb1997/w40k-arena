@@ -32,7 +32,9 @@ let DATA = null; // { presets, badges, banners }
 const BADGE = new Map(); // id -> canvas
 const MASK_SIZE = 512, MASKS = new Map();   // textura -> { 0..4: Uint8Array(512*512) }
 let MASKMETA = {};                          // textura -> { badge: [x,y,w,h] normalizados | null, ... }
-export async function loadPainter() {
+let loading = null;
+export function loadPainter() { return (loading ||= loadPainterOnce()); }   // memoizado: chamadas simultâneas (main.js e loadWeaponAssets) esperam o mesmo carregamento
+async function loadPainterOnce() {
   if (DATA) return DATA;
   DATA = await fetch(`${PAINTER_URL}army_painter.json`).then((r) => r.json());
   MASKMETA = await fetch(`${PAINTER_URL}masks/masks.json`).then((r) => r.json());
@@ -110,6 +112,9 @@ function maskSetFor(matName, modelKey) {
   return modelKey?.startsWith('sm_') ? 'space_marine_unit' : 'chaos_marine_unit';
 }
 const paintedCache = new Map();
+// Ganho das máscaras do tanque/arma da multi-melta (multi_melta, space_marine_unit_tactical): o valor da máscara Primary nas áreas pintadas vai só até ~90/255, e sem ganho a cor
+// do capítulo entra com ~35% e o vermelho de origem da textura aparece por baixo. Com 2,8 essas áreas ficam com peso cheio. As demais texturas seguem sem ganho.
+const MASK_GAIN = { multi_melta: 2.8, space_marine_unit_tactical: 2.8 };
 
 // Devolve Map(textura original -> textura pintada) para as malhas de `root`. base = esquema original (para saber o que mudou).
 export function buildPainted(root, scheme, base, modelKey = null) {
@@ -123,13 +128,13 @@ export function buildPainted(root, scheme, base, modelKey = null) {
     if (!map?.image || seen.has(map) || String(o.material.name).startsWith('um_')) return; seen.add(map);   // tabardo/crista dos Ultramarines: textura própria, sem máscara de team colour
     const set = maskSetFor(o.material.name, modelKey), ck = map.uuid + '|' + set + '|' + sig;
     if (paintedCache.has(ck)) { out.set(map, paintedCache.get(ck)); return; }
-    const tex = paintTexture(map, MASKS.get(set), MASKMETA[set], scheme, changed, badgeChanged);
+    const tex = paintTexture(map, MASKS.get(set), MASKMETA[set], scheme, changed, badgeChanged, MASK_GAIN[set] ?? 1);
     paintedCache.set(ck, tex); out.set(map, tex);
   });
   return out;
 }
 
-function paintTexture(map, masks, meta, scheme, changed, badgeChanged) {
+function paintTexture(map, masks, meta, scheme, changed, badgeChanged, gain = 1) {
   const img = map.image, W = img.width, H = img.height;
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
@@ -142,7 +147,7 @@ function paintTexture(map, masks, meta, scheme, changed, badgeChanged) {
     const ref = {};
     for (const k of active) {
       const m = masks[LAYER[k]], hist = new Uint32Array(256); let n = 0;
-      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (m[mi(x, y)] > 127) { hist[Math.min(255, (lumOf((y * W + x) * 4) * 255) | 0)]++; n++; }
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (m[mi(x, y)] * gain > 127) { hist[Math.min(255, (lumOf((y * W + x) * 4) * 255) | 0)]++; n++; }
       let acc = 0, med = 128; for (let b = 0; b < 256; b++) { acc += hist[b]; if (acc >= n / 2) { med = b; break; } }
       ref[k] = Math.max(0.05, med / 255);
     }
@@ -150,7 +155,7 @@ function paintTexture(map, masks, meta, scheme, changed, badgeChanged) {
       const i = (y * W + x) * 4, m = mi(x, y);
       let wsum = 0, r = 0, gg = 0, b = 0, lum = -1;
       for (const k of active) {
-        const w = masks[LAYER[k]][m] / 255; if (w <= 0) continue;
+        const w = Math.min(1, (masks[LAYER[k]][m] / 255) * gain); if (w <= 0) continue;
         if (lum < 0) lum = lumOf(i);
         const f = Math.min(1.7, Math.max(0.15, lum / ref[k])), t = scheme[k];
         r += w * t[0] * f; gg += w * t[1] * f; b += w * t[2] * f; wsum += w;

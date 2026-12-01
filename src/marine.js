@@ -3,7 +3,8 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { psxMaterial } from './psx.js';
 import { reloadTarget, reloadWeights, solveTwoBone } from './reload.js';
-import { buildPainted, defaultScheme, chapterOfModel } from './painter.js';
+import { buildPainted, defaultScheme, chapterOfModel, loadPainter } from './painter.js';
+import { CHANNELS } from './paint_wire.js';
 import { WEAPONS } from './weapons.js';
 // customizador desativado por enquanto: import { applyLoadout } from './custom.js';
 
@@ -84,6 +85,7 @@ export const CALIB_KEY = 'w40k_weapon_calib';   // ajuste local feito em /weapon
 export async function loadWeaponAssets() {
   if (weaponAssets) return weaponAssets;
   const base = import.meta.env.BASE_URL, loader = new GLTFLoader();
+  await loadPainter();   // máscaras de cor do time (multi_melta, space_marine_unit_tactical) para pintar a multi-melta com as cores do capítulo
   const [fit, info, file] = await Promise.all([
     fetch(`${base}models/weapon_fit.json`).then((r) => r.json()), fetch(`${base}models/weapons/weapons.json`).then((r) => r.json()),
     fetch(`${base}models/weapon_calib.json`).then((r) => (r.ok ? r.json() : {})).catch(() => ({})),
@@ -455,9 +457,13 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
   const spineRestInv = spineRest ? spineRest.clone().invert() : null;
   const _cp = new THREE.Vector3(), _cq = new THREE.Quaternion(), _cs = new THREE.Vector3(1, 1, 1), _ce = new THREE.Euler(), GRIP_W = { ik: 1, lean: 0, tilt: 0 };
   const calibMatrix = (c) => new THREE.Matrix4().compose(_cp.set(...(c?.off || [0, 0, 0])), _cq.setFromEuler(_ce.set(...(c?.rot || [0, 0, 0]).map((d) => (d * Math.PI) / 180))), _cs);
-  const psxPart = (g) => g.traverse((o) => {
+  // paintWeapon: texturas do tanque da multi-melta (só o tanque nas costas; a arma e o cabo ficam como estão) recoloridas com o esquema do capítulo pelas máscaras do DoW (ou o esquema ativo do Army Painter). Chamar ANTES de psxPart
+  // (precisa do nome do material = nome da textura). Só serve para texturas que têm máscara própria (multi_melta, space_marine_unit_tactical).
+  const ALL_DIFF = Object.fromEntries(CHANNELS.map((k) => [k, [-1, -1, -1]]));   // base impossível: todos os canais contam como alterados
+  const paintWeapon = (g) => { const ch = chapterOfModel(key); return ch ? buildPainted(g, paint || defaultScheme(ch), ALL_DIFF, key) : null; };
+  const psxPart = (g, painted = null) => g.traverse((o) => {
     if (!o.isMesh) return;
-    const map = o.material.map; if (map) { map.magFilter = map.minFilter = THREE.NearestFilter; map.generateMipmaps = false; map.needsUpdate = true; }
+    let map = o.material.map; if (map && painted?.has(map)) map = painted.get(map); if (map) { map.magFilter = map.minFilter = THREE.NearestFilter; map.generateMipmaps = false; map.needsUpdate = true; }
     o.material = psxMaterial({ color: o.material.color.clone(), map }); o.frustumCulled = false;
   });
   function clearBack() {
@@ -472,7 +478,7 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
     if (!bp || !info || !spineBone || !spineRestInv) return;
     const d = new THREE.Vector3().setFromMatrixPosition(spineRest).sub(new THREE.Vector3(...info.spine2));
     const MB = spineRestInv.clone().multiply(new THREE.Matrix4().makeTranslation(d.x, d.y, d.z));
-    tank = bp.clone(true); psxPart(tank); tank.matrixAutoUpdate = false; tank.matrix.copy(MB); spineBone.add(tank);
+    tank = bp.clone(true); psxPart(tank, paintWeapon(tank)); tank.matrixAutoUpdate = false; tank.matrix.copy(MB); spineBone.add(tank);
     if (backMesh) backMesh.visible = false;
     const h = info.hose?.[family]; if (!h) return;
     const A = new THREE.Object3D(), B = new THREE.Object3D();

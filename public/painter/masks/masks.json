@@ -267,5 +267,54 @@
    "4": 0.001,
    "5": 0.75
   }
+ },
+ "multi_melta": {
+  "src": "mod:multi_melta_default.wtp",
+  "size": [
+   512,
+   512
+  ],
+  "layers": [
+   0,
+   3,
+   4,
+   5
+  ],
+  "badge": null,
+  "coverage": {
+   "0": 0.197,
+   "3": 0.006,
+   "4": 0.0,
+   "5": 0.974
+  }
+ },
+ "space_marine_unit_tactical": {
+  "src": "mod:space_marine_unit_tactical_default.wtp",
+  "size": [
+   1024,
+   1024
+  ],
+  "layers": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5
+  ],
+  "badge": [
+   0.82421875,
+   0.2783203125,
+   0.0625,
+   0.0625
+  ],
+  "coverage": {
+   "0": 0.367,
+   "1": 0.097,
+   "2": 0.017,
+   "3": 0.014,
+   "4": 0.017,
+   "5": 0.955
+  }
  }
 }
