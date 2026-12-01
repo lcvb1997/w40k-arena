@@ -15,7 +15,8 @@
   #status { position: absolute; left: 0; right: 0; top: 14px; text-align: center; font: 600 12px system-ui; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); pointer-events: none; }
   #status.warn { color: #ff5a3c; }
   #meter { position: absolute; left: 50%; bottom: 34px; width: 260px; margin-left: -130px; height: 10px; border: 1px solid var(--line); background: #0008; display: none; }
-  #meter i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #d9a02a, #ff5a1a); }
+  #meter i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #d9a02a, #ff8a1a); transition: width .08s; }
+  #meter i.hot { background: linear-gradient(90deg, #ff8a1a, #ff3a1a); }
   #panel { position: fixed; top: 0; right: 0; bottom: 0; width: 380px; background: var(--panel); border-left: 1px solid var(--line); overflow-y: auto; padding: 14px 14px 80px; }
   h1 { font: 600 15px system-ui; letter-spacing: .12em; text-transform: uppercase; color: var(--gold); margin: 0 0 12px; }
   h2 { font: 600 11px system-ui; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); margin: 18px 0 6px; }
@@ -44,7 +45,7 @@
 </head>
 <body>
 <div id="load">Loading…</div>
-<div id="view"><div id="status"></div><div id="meter"><i></i></div><div id="hint">drag = rotate · wheel = zoom · hold “Test fire” (or Space) to shoot</div></div>
+<div id="view"><div id="status"></div><div id="meter"><i></i></div><div id="hint">drag = rotate · wheel = zoom · hold “Test fire” (or Space) to shoot; hold = keep firing</div></div>
 <div id="panel">
   <h1>Loadout</h1>
   <h2>Preview as</h2>

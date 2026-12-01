@@ -164,7 +164,7 @@ export function playChainswordHit(side, dist = 0) {
   csHitSrc = play(`${side}_hit_${i}`, { gain: 0, rate: 0.97 + Math.random() * 0.06 }, buf);
   if (csHitSrc) csHitSrc._g.gain.value = (side === 'chaos' ? 0.3 : 0.85) * Math.max(0.3, 1 / (1 + dist / 12));   // hits do Caos mais baixos
 }
-// ---- Meltagun / Multi-melta (tools/dow/export_melta.py -> public/audio/melta/*.wav): tiro único, feixe em laço e impacto. Carrega sob demanda. ----
+// ---- Meltagun / Multi-melta (tools/dow/export_melta.py -> public/audio/melta/*.wav): um tiro por disparo e impacto. Carrega sob demanda. ----
 const MELTA_COUNT = { meltagun: 4, multimelta: 4, impact: 5 };
 const mBufs = {};
 let mLoading = null;
@@ -195,39 +195,12 @@ export function playMeltaImpact(dist = 0) {   // no máximo 1 a cada 0,3 s (o fe
   lastImpactT = ctx.currentTime;
   return play('', { gain: 0.5 * Math.max(0.2, 1 / (1 + dist / 20)), rate: 0.95 + Math.random() * 0.1 }, buf);
 }
-// feixe da multi-melta: trechos do meio das amostras (sem o ataque e sem o decaimento), emendados com cruzamento, enquanto o botão estiver apertado
-const MM_GAIN = 0.8, MM_XFADE = 0.25, MM_HEAD = 0.3, MM_TAIL = 0.6;
-let mm = null;   // { master, timer, next, last, srcs }
-export function multimeltaOn(gain = MM_GAIN) {
-  if (!ctx || mm) return;
-  const master = ctx.createGain(); master.gain.value = 0; master.connect(ctx.destination);
-  const me = mm = { master, timer: 0, next: 0, last: -1, srcs: new Set(), gain };
-  const ready = meltaLoad();
-  ready.then(() => {
-    if (mm !== me) return;
-    me.next = ctx.currentTime + 0.02;
-    master.gain.setTargetAtTime(me.gain, ctx.currentTime, 0.04);
-    const tick = () => {
-      while (me.next < ctx.currentTime + 1) {
-        const buf = pickMelta('multimelta'); if (!buf) break;
-        const off = MM_HEAD, dur = Math.max(0.5, buf.duration - MM_HEAD - MM_TAIL);
-        const src = ctx.createBufferSource(); src.buffer = buf;
-        const g = ctx.createGain(), t0 = me.next, t1 = t0 + dur;
-        g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(1, t0 + MM_XFADE); g.gain.setValueAtTime(1, t1 - MM_XFADE); g.gain.linearRampToValueAtTime(0, t1);
-        src.connect(g).connect(master); src.start(t0, off, dur); me.srcs.add(src); src.onended = () => me.srcs.delete(src);
-        me.next = t1 - MM_XFADE;
-      }
-    };
-    tick(); me.timer = setInterval(tick, 250);
-  });
+export function playMultimelta(dist = 0) {   // 1 tiro, mais grave e pesado que o da meltagun
+  if (!ctx) return;
+  meltaLoad();
+  const buf = pickMelta('multimelta'); if (!buf) return;
+  return play('', { gain: 1.0 * Math.max(0.25, 1 / (1 + dist / 25)), rate: 0.93 + Math.random() * 0.05 }, buf);
 }
-export function multimeltaOff() {
-  if (!mm) return;
-  const me = mm; mm = null; clearInterval(me.timer);
-  me.master.gain.setTargetAtTime(0, ctx.currentTime, 0.08);   // fade-out ao soltar ou superaquecer
-  setTimeout(() => { for (const src of me.srcs) { try { src.stop(); } catch {} } me.master.disconnect(); }, 600);
-}
-export function multimeltaActive() { return !!mm; }
 export function playReload() { return play('reload', { gain: 0.9 }); }
 // Sacar o bolter (tecla 1): o engatilhar do fim da recarga (reload.wav, 2,34 s em diante), cortado em bolter_draw.wav
 export function playBolterDraw() { return play('bolter_draw', { gain: 0.8 }); }

@@ -5,7 +5,7 @@ import { createMarine, loadMarines, loadWeaponAssets } from './marine.js';
 import { CHAPTERS } from './chapters.js';
 import { WEAPONS, WEAPON_IDS, statRows, loadWeaponChoice, saveWeaponChoice, HeatState } from './weapons.js';
 import { WeaponFx } from './weapon_fx.js';
-import { initAudio, playShot, playReload, playMeltagun, playMeltaImpact, multimeltaOn, multimeltaOff, preloadMelta } from './audio.js';
+import { initAudio, playShot, playReload, playMeltagun, playMultimelta, playMeltaImpact, preloadMelta } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; };
@@ -35,7 +35,7 @@ const fx = new WeaponFx(scene);
 let marine = null;
 function buildMarine() {
   if (marine) { scene.remove(marine.root, marine.shadow); }
-  fx.clear(); multimeltaOff();
+  fx.clear();
   marine = createMarine(CHAPTERS[chapterKey].model, null, null, 'bolter', null);
   scene.add(marine.root, marine.shadow);
   applyWeapon(false);
@@ -50,12 +50,12 @@ cv.addEventListener('pointerup', () => { drag = null; });
 cv.addEventListener('wheel', (e) => { e.preventDefault(); dist = Math.min(9, Math.max(2, dist * (1 + Math.sign(e.deltaY) * 0.08))); }, { passive: false });
 
 // ---- teste de disparo: mesmas regras do jogo (cadência, pente/recarga, calor) ----
-let holding = false, pendingShot = false, ammo = WEAPONS[weaponId].mag || 0, reloadT = -1, cooldown = 0, heat = null, audioOn = false;
+let holding = false, ammo = WEAPONS[weaponId].mag || 0, reloadT = -1, cooldown = 0, heat = null, audioOn = false;
 const isChaos = () => CHAPTERS[chapterKey].side !== 'loyalist';
 function wake() { if (audioOn) return; audioOn = true; initAudio(); preloadMelta(); }
 function resetTest() {
-  const w = WEAPONS[weaponId]; ammo = w.mag || 0; reloadT = -1; cooldown = 0; pendingShot = false; heat = w.heat ? new HeatState(w) : null;
-  multimeltaOff(); fx.clear();
+  const w = WEAPONS[weaponId]; ammo = w.mag || 0; reloadT = -1; cooldown = 0; heat = w.heat ? new HeatState(w) : null;
+  fx.clear();
 }
 function startReload() { reloadT = 0; playReload(); }
 
@@ -73,10 +73,11 @@ const st = {
   onShot() {
     const w = WEAPONS[weaponId];
     if (w.kind === 'projectile') { ammo--; playShot(isChaos()); if (ammo <= 0) startReload(); }
-    else if (w.kind === 'hitscan') { ammo--; cooldown = 1 / w.rate; playMeltagun(0); if (ammo <= 0) startReload(); }
+    else { heat.shot(); cooldown = 1 / w.rate; (weaponId === 'multimelta' ? playMultimelta : playMeltagun)(0); }
   },
-  onMuzzle() {   // a arma já está na pose de tiro: o jato da meltagun sai agora
-    if (WEAPONS[weaponId].kind === 'hitscan') { aimTarget(Math.min(WEAPONS[weaponId].maxRange, 12)); fx.fireMeltagun(_from, _to, true, _n); playMeltaImpact(0); }
+  onMuzzle() {   // a arma já está na pose de tiro: o estrondo sai agora
+    const w = WEAPONS[weaponId];
+    if (w.kind === 'cone') { aimTarget(weaponId === 'multimelta' ? 13 : 10); fx.fireBlast(weaponId, _from, _to, true, _n); playMeltaImpact(0); }
   },
 };
 
@@ -87,24 +88,18 @@ function loop(now) {
   const w = WEAPONS[weaponId];
   if (reloadT >= 0) { reloadT += dt; if (reloadT >= w.reload) { reloadT = -1; ammo = w.mag; } }
   cooldown = Math.max(0, cooldown - dt);
-  let fire = false, beamOn = false;
+  let fire = false;
   if (w.kind === 'projectile') fire = holding && reloadT < 0 && ammo > 0;
-  else if (w.kind === 'hitscan') { fire = pendingShot && reloadT < 0 && ammo > 0 && cooldown <= 0; pendingShot = false; }
-  else { beamOn = heat.update(dt, holding); fire = beamOn; }
+  else { heat.update(dt); fire = holding && heat.canFire && cooldown <= 0; }   // cone: segurando, repete na cadência da arma até superaquecer
   st.firing = fire; st.reload = reloadT >= 0 ? reloadT / w.reload : -1;
   marine.root.rotation.y = yaw;
   marine.update(dt, st);
-  if (w.kind === 'beam') {
-    if (beamOn) {
-      aimTarget(w.range); fx.fireBeam(true, _from, _to, true, _n, dt); multimeltaOn(); playMeltaImpact(0);
-    } else { fx.fireBeam(false); multimeltaOff(); }
-    marine.muzzleWorld(_from); marine.barrelDir(_dir); fx.vent(heat.locked, _from, _dir, dt);
-  }
   fx.update(dt);
   // estado na tela
-  if (w.kind === 'beam') {
-    meter.style.display = 'block'; meterBar.style.width = `${Math.round(heat.frac * 100)}%`;
-    status.className = heat.locked ? 'warn' : ''; status.textContent = heat.locked ? 'OVERHEATED' : 'HEAT';
+  if (heat) {
+    meter.style.display = 'block'; meterBar.style.width = `${Math.round(heat.frac * 100)}%`; meterBar.classList.toggle('hot', heat.frac > 0.7);
+    status.className = heat.locked ? 'warn' : ''; status.textContent = heat.locked ? `OVERHEATED · ${heat.lockT.toFixed(1)} s` : `HEAT ${Math.round(heat.h)} / ${heat.n}`;
+    marine.muzzleWorld(_from); marine.barrelDir(_dir); fx.vent(heat.locked, _from, _dir, dt);
   } else {
     meter.style.display = 'none';
     status.className = reloadT >= 0 ? 'warn' : ''; status.textContent = reloadT >= 0 ? 'RELOADING' : `${ammo} / ${w.mag}`;
@@ -145,7 +140,6 @@ function applyWeapon(announce) {
   const ok = marine.setPrimary(weaponId);
   for (const id of WEAPON_IDS) cards[id].classList.toggle('on', id === weaponId);
   $('note').textContent = ok ? '' : 'No model for this weapon on this armour yet: showing the bolter.';
-  $('test').textContent = weaponId === 'meltagun' ? 'Test fire (click)' : 'Test fire (hold)';
   renderStats(); resetTest();
   if (announce) toast(`${WEAPONS[weaponId].name} equipped. Takes effect on your next spawn.`);
 }
@@ -155,7 +149,7 @@ function choose(id) {
 }
 
 // botão "Testar disparo" e barra de espaço
-const press = () => { wake(); holding = true; pendingShot = true; };
+const press = () => { wake(); holding = true; };
 const release = () => { holding = false; };
 const tb = $('test');
 tb.addEventListener('pointerdown', (e) => { e.preventDefault(); tb.setPointerCapture(e.pointerId); press(); });
