@@ -79,13 +79,19 @@ export async function loadMarines(keys) {
 // Armas do slot principal além do bolter (meltagun, multi-melta): malhas do DoW (tools/dow/extract_melta.py -> public/models/weapons/*.glb) + encaixe por modelo
 // (public/models/weapon_fit.json: referencial da família -> espaço do modelo do .glb). Chame antes de createMarine(...).setPrimary('meltagun'|'multimelta').
 let weaponAssets = null;
+export const CALIB_KEY = 'w40k_weapon_calib';   // ajuste local feito em /weapon-debug.html (vale só neste navegador); o definitivo vai em public/models/weapon_calib.json
 export async function loadWeaponAssets() {
   if (weaponAssets) return weaponAssets;
   const base = import.meta.env.BASE_URL, loader = new GLTFLoader();
-  const [fit, info] = await Promise.all(['models/weapon_fit.json', 'models/weapons/weapons.json'].map((p) => fetch(`${base}${p}`).then((r) => r.json())));
+  const [fit, info, file] = await Promise.all([
+    fetch(`${base}models/weapon_fit.json`).then((r) => r.json()), fetch(`${base}models/weapons/weapons.json`).then((r) => r.json()),
+    fetch(`${base}models/weapon_calib.json`).then((r) => (r.ok ? r.json() : {})).catch(() => ({})),
+  ]);
+  let local = {}; try { local = JSON.parse(localStorage.getItem(CALIB_KEY)) || {}; } catch { /* sem ajuste local */ }
   const gltf = {};
   await Promise.all(Object.keys(info).map(async (k) => { gltf[k] = (await loader.loadAsync(`${base}models/weapons/${k}.glb`)).scene; }));
-  weaponAssets = { fit, info, gltf };
+  // calib[<família>_<arma>] = { off: [x,y,z] m, rot: [x,y,z] graus (no espaço da mão direita), grip: [dx,dy,dz] apoio da mão esquerda no referencial da arma (como a recarga) | null }
+  weaponAssets = { fit, info, gltf, calib: { ...file, ...local } };
   return weaponAssets;
 }
 // boca do cano (markers do DoW; a multi-melta tem dois canos: usa o ponto médio) no referencial da família
@@ -437,29 +443,90 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
   // (o bolter do .glb é pele 100% no osso 'bip01 r hand' no referencial de repouso: aqui a matriz é  repouso_da_mão^-1 * T,  T = ajuste do modelo em weapon_fit.json)
   const handRestInv = rHand ? model.matrixWorld.clone().invert().multiply(rHand.matrixWorld).invert() : null;   // medido em repouso, antes do espelho
   const flashHome = flash ? flash.position.clone() : null;                                                       // boca do bolter (espaço da mão)
-  let primary = 'bolter', primaryMesh = null;
-  function setPrimary(id) {
-    if (id === primary) return true;
+  let primary = 'bolter', primaryMesh = null, primaryKey = null, backMesh = null, tank = null, hose = null, gripVec = null;
+  model.traverse((o) => { if (o.isSkinnedMesh && /backpack/i.test(o.name)) backMesh = o; });   // mochila comum (só os modelos leais têm malha própria)
+  const spineBone = model.getObjectByName('bip01_spine2');
+  const spineRest = spineBone ? model.matrixWorld.clone().invert().multiply(spineBone.matrixWorld) : null;   // repouso do osso (espaço do modelo, antes do espelho)
+  const spineRestInv = spineRest ? spineRest.clone().invert() : null;
+  const _cp = new THREE.Vector3(), _cq = new THREE.Quaternion(), _cs = new THREE.Vector3(1, 1, 1), _ce = new THREE.Euler(), GRIP_W = { ik: 1, lean: 0, tilt: 0 };
+  const calibMatrix = (c) => new THREE.Matrix4().compose(_cp.set(...(c?.off || [0, 0, 0])), _cq.setFromEuler(_ce.set(...(c?.rot || [0, 0, 0]).map((d) => (d * Math.PI) / 180))), _cs);
+  const psxPart = (g) => g.traverse((o) => {
+    if (!o.isMesh) return;
+    const map = o.material.map; if (map) { map.magFilter = map.minFilter = THREE.NearestFilter; map.generateMipmaps = false; map.needsUpdate = true; }
+    o.material = psxMaterial({ color: o.material.color.clone(), map }); o.frustumCulled = false;
+  });
+  function clearBack() {
+    if (tank) { tank.parent?.remove(tank); tank = null; }
+    if (hose) { hose.A.parent?.remove(hose.A); hose.B.parent?.remove(hose.B); root.remove(hose.mesh); hose.mesh.geometry.dispose(); hose = null; }
+    if (backMesh) backMesh.visible = true;
+  }
+  // Multi-melta: o tanque substitui a mochila (preso ao osso spine2) e um cabo flexível liga o tanque à arma. O esqueleto em repouso dos modelos comuns é idêntico ao do DoW,
+  // então a malha vale como está; no Chaos Lord (esqueleto um pouco diferente) translada pela diferença de posição do spine2. M = matriz da arma na mão, T = encaixe do modelo.
+  function attachTank(family, M, T) {
+    const bp = weaponAssets.gltf.backpack_multimelta, info = weaponAssets.info.backpack_multimelta;
+    if (!bp || !info || !spineBone || !spineRestInv) return;
+    const d = new THREE.Vector3().setFromMatrixPosition(spineRest).sub(new THREE.Vector3(...info.spine2));
+    const MB = spineRestInv.clone().multiply(new THREE.Matrix4().makeTranslation(d.x, d.y, d.z));
+    tank = bp.clone(true); psxPart(tank); tank.matrixAutoUpdate = false; tank.matrix.copy(MB); spineBone.add(tank);
+    if (backMesh) backMesh.visible = false;
+    const h = info.hose?.[family]; if (!h) return;
+    const A = new THREE.Object3D(), B = new THREE.Object3D();
+    A.position.set(...h.a).applyMatrix4(MB); spineBone.add(A);
+    B.position.set(...h.b).applyMatrix4(M); handBone.add(B);
+    const pa = new THREE.Vector3(...h.a).add(d), pw = new THREE.Vector3(...h.b).applyMatrix4(T);   // em repouso (espaço do modelo): define o comprimento do cabo
+    hose = { A, B, len: pa.distanceTo(pw) * 1.25 + 0.15, mesh: makeHose() }; root.add(hose.mesh);
+  }
+  function setPrimary(id, calib = null) {   // calib (opcional): ajuste fino a usar no lugar do salvo (página de calibração)
+    if (id === primary && !calib) return true;
     if (primaryMesh) { primaryMesh.parent?.remove(primaryMesh); primaryMesh = null; }
+    clearBack(); gripVec = null; primaryKey = null;
     primary = 'bolter';
     if (flash && flashHome) flash.position.copy(flashHome);
     const fit = weaponAssets?.fit[key];
     if (id !== 'bolter' && rHand && handRestInv && fit && weaponAssets.gltf[`${fit.family}_${id}`]) {
-      const T = new THREE.Matrix4().set(...fit.m), M = handRestInv.clone().multiply(T);
-      const g = weaponAssets.gltf[`${fit.family}_${id}`].clone(true);
-      g.traverse((o) => {
-        if (!o.isMesh) return;
-        const map = o.material.map; if (map) { map.magFilter = map.minFilter = THREE.NearestFilter; map.generateMipmaps = false; map.needsUpdate = true; }
-        o.material = psxMaterial({ color: o.material.color.clone(), map });
-        o.frustumCulled = false;
-      });
+      const T = new THREE.Matrix4().set(...fit.m), k = `${fit.family}_${id}`, c = calib || weaponAssets.calib[k] || null;
+      const M = calibMatrix(c).multiply(handRestInv.clone().multiply(T));   // ajuste fino (na mão) por cima do encaixe do modelo
+      const g = weaponAssets.gltf[k].clone(true); psxPart(g);
       g.matrixAutoUpdate = false; g.matrix.copy(M);
-      rHand.add(g); primaryMesh = g; primary = id;
-      const marks = weaponAssets.info[`${fit.family}_${id}`].markers, pts = MUZZLE_MARKERS[id].filter((m) => marks[m]).map((m) => new THREE.Vector3(...marks[m]));
+      rHand.add(g); primaryMesh = g; primary = id; primaryKey = k;
+      gripVec = c?.grip ? new THREE.Vector3(...c.grip) : null;
+      const marks = weaponAssets.info[k].markers, pts = MUZZLE_MARKERS[id].filter((m) => marks[m]).map((m) => new THREE.Vector3(...marks[m]));
       if (flash && pts.length) flash.position.copy(pts.reduce((a, p) => a.add(p), new THREE.Vector3()).multiplyScalar(1 / pts.length).applyMatrix4(M));
+      if (id === 'multimelta') attachTank(fit.family, M, T);
     }
     syncWeaponMeshes();
     return primary === id;
+  }
+  // cabo flexível (tubo de 12 segmentos x 5 lados): curva quadrática do tanque à arma, com folga que pende; recalculado a cada quadro
+  const HOSE_N = 12, HOSE_S = 5, HOSE_RAD = 0.028;
+  function makeHose() {
+    const nv = (HOSE_N + 1) * HOSE_S, geo = new THREE.BufferGeometry(), idx = [];
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(nv * 3), 3)); geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(nv * 3), 3));
+    for (let i = 0; i < HOSE_N; i++) for (let j = 0; j < HOSE_S; j++) { const a = i * HOSE_S + j, b = i * HOSE_S + ((j + 1) % HOSE_S), c = a + HOSE_S, d = b + HOSE_S; idx.push(a, c, b, b, c, d); }
+    geo.setIndex(idx);
+    const mesh = new THREE.Mesh(geo, psxMaterial({ color: new THREE.Color(0.17, 0.17, 0.19), map: null }));
+    mesh.material.side = THREE.DoubleSide; mesh.frustumCulled = false; return mesh;
+  }
+  const _h0 = new THREE.Vector3(), _h1 = new THREE.Vector3(), _h2 = new THREE.Vector3(), _hp = new THREE.Vector3(), _ht = new THREE.Vector3(), _hn = new THREE.Vector3(), _hb = new THREE.Vector3(), _hr = new THREE.Vector3();
+  function hoseStep() {
+    if (!hose) return;
+    hose.A.getWorldPosition(_h0); hose.B.getWorldPosition(_h1); root.worldToLocal(_h0); root.worldToLocal(_h1);
+    const slack = Math.max(0, hose.len - _h0.distanceTo(_h1));
+    _h2.copy(_h0).add(_h1).multiplyScalar(0.5); _h2.y -= Math.min(0.45, slack * 0.8 + 0.06);   // controle: ponto médio, mais baixo quanto maior a folga
+    const pos = hose.mesh.geometry.attributes.position, nor = hose.mesh.geometry.attributes.normal;
+    for (let i = 0; i <= HOSE_N; i++) {
+      const t = i / HOSE_N, u = 1 - t;
+      _hp.copy(_h0).multiplyScalar(u * u).addScaledVector(_h2, 2 * u * t).addScaledVector(_h1, t * t);
+      _ht.copy(_h2).sub(_h0).multiplyScalar(2 * u).addScaledVector(_hr.copy(_h1).sub(_h2), 2 * t).normalize();
+      _hr.set(0, 1, 0); if (Math.abs(_ht.y) > 0.95) _hr.set(1, 0, 0);
+      _hn.crossVectors(_ht, _hr).normalize(); _hb.crossVectors(_ht, _hn);
+      for (let j = 0; j < HOSE_S; j++) {
+        const a = (j / HOSE_S) * Math.PI * 2, c = Math.cos(a), sn = Math.sin(a), k = i * HOSE_S + j;
+        const nx = _hn.x * c + _hb.x * sn, ny = _hn.y * c + _hb.y * sn, nz = _hn.z * c + _hb.z * sn;
+        pos.setXYZ(k, _hp.x + nx * HOSE_RAD, _hp.y + ny * HOSE_RAD, _hp.z + nz * HOSE_RAD); nor.setXYZ(k, nx, ny, nz);
+      }
+    }
+    pos.needsUpdate = nor.needsUpdate = true;
   }
   let gun = weapon;
   // stW: 0 = postura do bolter, 1 = postura da espada. A troca é gradual (STANCE_TIME); as malhas trocam no meio dela. instant = sem transição (criação do marine)
@@ -472,7 +539,7 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
     if (instant) s.stW = w === 'chainsword' ? 1 : 0;
     syncWeaponMeshes();
   }
-  function syncWeaponMeshes() { sword.visible = s.stW > 0.5; if (gunMesh) gunMesh.visible = s.stW <= 0.5 && primary === 'bolter'; if (primaryMesh) primaryMesh.visible = s.stW <= 0.5; }
+  function syncWeaponMeshes() { sword.visible = s.stW > 0.5; if (gunMesh) gunMesh.visible = s.stW <= 0.5 && primary === 'bolter'; if (primaryMesh) primaryMesh.visible = s.stW <= 0.5; if (hose) hose.mesh.visible = s.stW <= 0.5; }
 
   // Eixo da elevação da mira = eixo lateral do modelo (X). O corpo já encara a direção da câmera, então X é o eixo lateral da
   // câmera: elevar o tronco em torno dele é um "assentir" puro, sem inclinar para os lados na tela. (Usar o eixo do próprio
@@ -526,7 +593,7 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
   }
 
   // recarga: mão esquerda por IK até o alvo da pose-chave (relativo à mão direita) e arma inclinada na mão direita
-  function reloadArms(rw, p) {
+  function reloadArms(rw, p, tgt = null) {   // tgt: alvo fixo [dx,dy,dz] no referencial da arma (apoio da mão esquerda); sem ele, a pose-chave da recarga
     model.worldToLocal(armU.bone.getWorldPosition(_S));        // ombro e mão direita: pose do quadro anterior (como a mira)
     model.worldToLocal(handR.bone.getWorldPosition(_R0));
     // alvo no referencial da ARMA (não do modelo): X' = do cano para a coronha, Y' = "para baixo" da arma, Z' = lateral.
@@ -538,7 +605,8 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
     _gy.addScaledVector(_gx, -_gy.dot(_gx)).normalize();
     _gz.crossVectors(_gx, _gy);
     // dx negativo = para o cano (o cano está em -X' a partir da mão)
-    _T.set(0, 0, 0).addScaledVector(_gx, reloadTarget(p, _w1).x).addScaledVector(_gy, _w1.y).addScaledVector(_gz, _w1.z).add(_R0);
+    const tv = tgt ? _w1.copy(tgt) : reloadTarget(p, _w1);
+    _T.set(0, 0, 0).addScaledVector(_gx, tv.x).addScaledVector(_gy, tv.y).addScaledVector(_gz, tv.z).add(_R0);
     _w1.copy(rl.r1).applyQuaternion(armU.A); _w2.copy(rl.r2).applyQuaternion(armF.A);
     solveTwoBone(_S, _T, ELBOW_HINT, rl.L1, rl.L2, _w1, _w2, _qa, _qb);
     _qa.slerp(_qi.identity(), 1 - rw.ik); _qb.slerp(_qi.identity(), 1 - rw.ik);
@@ -549,7 +617,7 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
     for (const e of handRG) e.A.premultiply(_qt);
   }
   function update(dt, st) {
-    if (s.die) { updateDead(dt, st); cloakStep(dt, st.groundY, true); return; }
+    if (s.die) { updateDead(dt, st); cloakStep(dt, st.groundY, true); hoseStep(); return; }
     const target = gun === 'chainsword' ? 1 : 0;
     s.stW += Math.max(-dt / stanceT, Math.min(dt / stanceT, target - s.stW));   // sobe/desce linearmente até o alvo
     syncWeaponMeshes();
@@ -661,6 +729,7 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
       e.A.copy(_a);
     }
     if (rw && rl.ok) reloadArms(rw, rlp);
+    else if (gripVec && rl.ok && primary !== 'bolter' && stSm < 0.3 && !s.melee) reloadArms(GRIP_W, 0, gripVec);   // arma de cone calibrada: a mão esquerda segura o apoio dela
     for (const e of rig) {
       e.W.copy(e.A).multiply(e.restW);
       const pw = e.parent ? e.parent.W : e.parentRestW;
@@ -704,6 +773,7 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
     }
 
     cloakStep(dt, st.groundY);
+    hoseStep();
     shadow.position.set(root.position.x, st.groundY + 0.03, root.position.z);
     shadow.scale.setScalar(1 - Math.min((root.position.y - st.groundY) / 5, 0.6));
   }
@@ -727,7 +797,7 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
     setWeapon: (w, fast = false) => setWeapon(w, false, fast),
     get weapon() { return gun; },
     // arma principal: setPrimary('bolter'|'meltagun'|'multimelta') (as duas últimas exigem loadWeaponAssets()); devolve false se não houver malha para este modelo
-    setPrimary, get primary() { return primary; },
+    setPrimary, get primary() { return primary; }, get primaryKey() { return primaryKey; }, get gripPoint() { return gripVec; },   // primaryKey: <família>_<arma> (chave de weapon_calib.json)
     muzzleWorld(out) { return flash ? flash.getWorldPosition(out) : out.set(0, 0, 0); },   // boca do cano da arma atual (cena)
     barrelDir(out) { return flash && handBone ? flash.getWorldPosition(out).sub(handBone.getWorldPosition(_v)).normalize() : out.set(0, 0, 1); },
     melee(clipKey = 'marine:melee_1', rate = 1.4) {
