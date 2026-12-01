@@ -255,28 +255,46 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
       ['bip01_l_upperarm', 'bip01_l_forearm', 0.13], ['bip01_l_forearm', 'bip01_l_hand', 0.11],
       ['bip01_r_upperarm', 'bip01_r_forearm', 0.13], ['bip01_r_forearm', 'bip01_r_hand', 0.11],
     ].map(([a, b, r, ob = 0]) => ({ A: B(a), B: B(b), r: r + 0.03, ob, a: new THREE.Vector3(), b: new THREE.Vector3() })).filter((c) => c.A && c.B && !CL.tab);
+    // plano das costas ACOMPANHA O PEITO (só a guinada): a frente do tronco = perpendicular à linha das clavículas. Antes o plano era fixo na orientação da raiz;
+    // no corpo a corpo o tronco gira (golpes, postura de espada) e os ombros passavam para a frente do plano -> a capa era empurrada para trás só de um lado (torta).
+    const clL = B('bip01_l_clavicle'), clR = B('bip01_r_clavicle');
+    const fwd0 = new THREE.Vector3(0, 0, 1).transformDirection(model.matrixWorld), org0 = new THREE.Vector3().setFromMatrixPosition(model.matrixWorld);
+    const lat0 = new THREE.Vector3().setFromMatrixPosition(clR ? clR.matrixWorld : model.matrixWorld).sub(new THREE.Vector3().setFromMatrixPosition(clL ? clL.matrixWorld : model.matrixWorld)); lat0.y = 0;
+    const chestSign = lat0.lengthSq() > 1e-6 ? (Math.sign(new THREE.Vector3(lat0.z, 0, -lat0.x).dot(fwd0)) || 1) : 0;
+    const spRel = new THREE.Vector3().setFromMatrixPosition(spine2E.bone.matrixWorld).sub(org0).dot(fwd0);   // distância do spine2 ao plano de referência no repouso
     Object.assign(CL, {
+      clL, clR, chestSign, spRel, sp: new THREE.Vector3(), cf: new THREE.Vector3(), cl: new THREE.Vector3(),
       on: true, np, rest, tris, cons, bends, weld, pin, pinned, pinLocal, hang, anchorK, caps: CAPS, locHi, locLo, upW, pelvisB, T: rest.map(() => new THREE.Vector3()),
       P: rest.map(() => new THREE.Vector3()), Q: rest.map(() => new THREE.Vector3()), L: rest.map(() => new THREE.Vector3()), N: rest.map(() => new THREE.Vector3()),
       pw: pin.map(() => new THREE.Vector3()), q: new THREE.Quaternion(), inv: new THREE.Matrix4(), org: new THREE.Vector3(),
     });
   }
   const _kd = new THREE.Vector3(), _ke = new THREE.Vector3(), _kf = new THREE.Vector3(), _kfw = new THREE.Vector3();
-  const CLOTH_G = 11, CLOTH_DAMP = 0.985, CLOTH_ITER = 7, CLOTH_BEND = 0.3, CLOTH_VMAX = 0.1, CLOTH_BACK = -0.12, CLOTH_HEM = 0.1, CLOTH_SHAPE = 0.04, CLOTH_MAXDEV = 0.5;   // CLOTH_SHAPE: força de volta ao formato (por passo); MAXDEV: distância máxima ao alvo (m)   // gravidade (m/s²), amortecimento por passo de 1/60 s, iterações, rigidez da dobra
-  function cloakStep(dt, groundY) {
+  const CLOTH_G = 11, CLOTH_DAMP = 0.985, CLOTH_ITER = 7, CLOTH_BEND = 0.3, CLOTH_VMAX = 0.1, CLOTH_BACK = -0.12, CLOTH_HEM = 0.1, CLOTH_SHAPE = 0.06, CLOTH_MAXDEV = 0.3;   // CLOTH_SHAPE: força de volta ao formato (por passo); MAXDEV: distância máxima ao alvo (m)   // gravidade (m/s²), amortecimento por passo de 1/60 s, iterações, rigidez da dobra
+  // dead = marine caído: o corpo deita pela animação de morte, mas o plano das costas (fixo na orientação da raiz) e as cápsulas (o tronco deitado no chão
+  // empurra a capa para os lados) brigavam com as partículas presas ao corpo -> capa torta e esticada. Morto: sem plano, sem cápsulas, alvo mais firme e curto.
+  function cloakStep(dt, groundY, dead = false) {
     if (!CL.on || dt <= 0) return;
     dt = Math.min(dt, 1 / 20);
     root.updateMatrixWorld(true);
-    const { P, Q, np, cons, bends, pinned, pin } = CL;
+    const { P, Q, np, cons, bends, pinned, pin } = CL, capsNow = dead ? [] : CL.caps;
     for (let k = 0; k < pin.length; k++) CL.pw[k].copy(CL.pinLocal[k]).applyMatrix4(CL.pinBone.matrixWorld);
     const fwd = _kfw.set(0, 0, 1).transformDirection(model.matrixWorld);   // frente do modelo no mundo
     if (CL.tab) {   // alvo = pendurado na vertical de cada presa; só gira (guinada) com a linha de cima
       _kd.copy(CL.pw[pin.length - 1]).sub(CL.pw[0]).setY(0).normalize();
       CL.q.setFromUnitVectors(CL.e0, _kd);
       for (let i = 0; i < np; i++) CL.T[i].copy(CL.hang[i]).applyQuaternion(CL.q).add(CL.pw[CL.anchorK[i]]);
-    } else for (let i = 0; i < np; i++) CL.T[i].copy(CL.locLo[i]).applyMatrix4(CL.pelvisB.matrixWorld).lerp(_kd.copy(CL.locHi[i]).applyMatrix4(spine2E.bone.matrixWorld), CL.upW[i]).addScaledVector(fwd, -CLOTH_HEM * (1 - CL.upW[i]));   // a barra fica um pouco mais atrás, longe das botas
-    for (const c of CL.caps) { c.A.getWorldPosition(c.a); c.B.getWorldPosition(c.b); if (c.ob) { c.a.addScaledVector(fwd, -c.ob); c.b.addScaledVector(fwd, -c.ob); } }
+    } else if (dead && CL.tab) for (let i = 0; i < np; i++) CL.T[i].copy(CL.locLo[i]).applyMatrix4(CL.pelvisB.matrixWorld);   // tabardo caído: preso à pélvis, deita com o corpo
+    else for (let i = 0; i < np; i++) CL.T[i].copy(CL.locLo[i]).applyMatrix4(CL.pelvisB.matrixWorld).lerp(_kd.copy(CL.locHi[i]).applyMatrix4(spine2E.bone.matrixWorld), CL.upW[i]).addScaledVector(fwd, -CLOTH_HEM * (1 - CL.upW[i]));   // a barra fica um pouco mais atrás, longe das botas
+    if (!dead) for (const c of CL.caps) { c.A.getWorldPosition(c.a); c.B.getWorldPosition(c.b); if (c.ob) { c.a.addScaledVector(fwd, -c.ob); c.b.addScaledVector(fwd, -c.ob); } }
     CL.org.setFromMatrixPosition(model.matrixWorld);
+    // frente do peito (guinada) e ponto do spine2; sem clavículas (ou ombros alinhados com a vertical) volta ao plano da raiz
+    const chestF = CL.cf.copy(fwd); let backOff = CLOTH_BACK;
+    if (CL.chestSign && CL.clL && CL.clR) {
+      // em espaço LOCAL do modelo: o model.scale.x = -1 (espelho do DoW) é aplicado depois de ler o repouso e trocaria os lados das clavículas no mundo (peito virado para trás)
+      model.worldToLocal(CL.clR.getWorldPosition(CL.cl)); model.worldToLocal(CL.clL.getWorldPosition(CL.sp)); CL.cl.sub(CL.sp); CL.cl.y = 0;
+      if (CL.cl.lengthSq() > 1e-6) { chestF.set(CL.cl.z, 0, -CL.cl.x).multiplyScalar(CL.chestSign).normalize().transformDirection(model.matrixWorld); spine2E.bone.getWorldPosition(CL.org); backOff = CLOTH_BACK - CL.spRel; }
+    }
     if (!CL.ready || CL.pw[0].distanceToSquared(P[pin[0]]) > 4) {   // primeira vez ou teleporte
       for (let i = 0; i < np; i++) P[i].copy(CL.T[i]);
       for (let i = 0; i < np; i++) Q[i].copy(P[i]);
@@ -290,9 +308,9 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
         if (_kd.lengthSq() > CLOTH_VMAX * CLOTH_VMAX) _kd.setLength(CLOTH_VMAX);   // sem teletransporte através dos colisores (pulo/queda)
         Q[i].copy(P[i]);
         P[i].add(_kd); P[i].y -= CLOTH_G * h * h;
-        P[i].addScaledVector(_ke.copy(CL.T[i]).sub(P[i]), CL.tab ? 0.16 : CLOTH_SHAPE);                                  // volta suave ao formato da capa
+        P[i].addScaledVector(_ke.copy(CL.T[i]).sub(P[i]), CL.tab ? 0.16 : dead ? 0.15 : CLOTH_SHAPE);                                  // volta suave ao formato da capa
         _ke.copy(P[i]).sub(CL.T[i]);
-        const mdev = CL.tab ? 0.07 : CLOTH_MAXDEV;
+        const mdev = CL.tab ? 0.07 : dead ? 0.2 : CLOTH_MAXDEV;
         if (_ke.lengthSq() > mdev * mdev) P[i].copy(CL.T[i]).addScaledVector(_ke.setLength(mdev), 1);   // nunca longe do alvo
       }
       for (let k = 0; k < pin.length; k++) { P[pin[k]].copy(CL.pw[k]); Q[pin[k]].copy(CL.pw[k]); }
@@ -302,7 +320,7 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
         for (let i = 0; i < np; i++) {   // colisão: sai de dentro das cápsulas e do chão
           if (pinned[i]) continue;
           const p = P[i];
-          for (const c of CL.caps) {
+          for (const c of capsNow) {
             _ke.copy(c.b).sub(c.a);
             const t = Math.max(0, Math.min(1, _kf.copy(p).sub(c.a).dot(_ke) / (_ke.lengthSq() || 1)));
             _kf.copy(c.a).addScaledVector(_ke, t);          // ponto mais próximo no eixo
@@ -310,9 +328,8 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
             const d = _kd.length();
             if (d < c.r) p.copy(_kf).addScaledVector(d > 1e-5 ? _kd.multiplyScalar(1 / d) : _kd.set(0, 0, -1), c.r);
           }
-          const dz = _kd.set(0, 0, 1).transformDirection(model.matrixWorld);   // frente do modelo no mundo
-          const d = _kf.copy(p).sub(CL.org).dot(dz);
-          if (!CL.tab && d > CLOTH_BACK) p.addScaledVector(dz, CLOTH_BACK - d);        // a capa nunca passa para a frente do plano das costas (pulo: não enrola na cabeça)
+          const d = _kf.copy(p).sub(CL.org).dot(chestF);
+          if (!CL.tab && !dead && d > backOff) p.addScaledVector(chestF, backOff - d);        // a capa nunca passa para a frente do plano das costas (pulo: não enrola na cabeça)
           if (p.y < groundY + 0.02) p.y = groundY + 0.02;
         }
       }
@@ -489,7 +506,7 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
     for (const e of handRG) e.A.premultiply(_qt);
   }
   function update(dt, st) {
-    if (s.die) { updateDead(dt, st); cloakStep(dt, st.groundY); return; }
+    if (s.die) { updateDead(dt, st); cloakStep(dt, st.groundY, true); return; }
     const target = gun === 'chainsword' ? 1 : 0;
     s.stW += Math.max(-dt / stanceT, Math.min(dt / stanceT, target - s.stW));   // sobe/desce linearmente até o alvo
     syncWeaponMeshes();
@@ -677,6 +694,6 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
     // levou um tiro: reinicia o flinch (só se o anterior já passou do pico, para rajadas não travarem o corpo)
     hit() { if (!s.die && s.hurt > 0.35) s.hurt = 0; },
     die() { if (!s.die) { s.melee = null; s.die = DIES[Math.floor(Math.random() * DIES.length)]; s.diePh = 0; s.hurt = 1; } },
-    revive() { s.die = null; s.hurt = 1; },
+    revive() { s.die = null; s.hurt = 1; CL.ready = false; },
   };
 }
