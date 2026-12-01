@@ -109,7 +109,7 @@ export class Player {
     if (len > 1) { dx /= len; dz /= len; }
 
     this.sprinting = input.sprint && this.moving && input.y >= 0 && !input.firing;
-    const maxSpeed = input.firing ? FIRE_WALK : this.sprinting ? SPRINT : WALK;
+    const maxSpeed = (input.firing ? FIRE_WALK : this.sprinting ? SPRINT : WALK) * (input.speedMul ?? 1);   // speedMul: peso da arma (multi-melta 0,7)
     const tx = dx * maxSpeed, tz = dz * maxSpeed;
 
     const control = this.grounded ? 1 : 0.35;

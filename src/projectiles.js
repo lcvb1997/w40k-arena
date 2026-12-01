@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { HIT_DEFS } from './marine.js';
+import { damageAt } from './weapons.js';
 
 // Projéteis de bolter: um traço luminoso que voa do cano até o ponto da mira e explode em faíscas ao bater.
 const SPEED = 95;        // m/s
@@ -118,6 +119,47 @@ export class Projectiles {
       this.scene.add(s);
       this.fx.push({ obj: s, life: 0.3 + Math.random() * 0.25, max: 0.55, vel: v, grow: 0 });
     }
+  }
+
+  // Estrondo em cone (meltagun / multi-melta; WEAPONS[id].kind === 'cone'): atinge TODAS as unidades inimigas e dummies dentro do cone (meio ângulo w.cone,
+  // alcance w.maxRange) que o cano enxerga (parede no caminho bloqueia); o dano cai de w.dmg (até w.range) a w.dmgFar (em w.maxRange), pela distância até a
+  // superfície do corpo. Aliados não levam dano. Devolve onde o estrondo termina (parede, chão ou alcance máximo) para o efeito visual.
+  coneBlast(origin, dir, w, team, owner, shooter = 'player') {
+    const half = (w.cone * Math.PI) / 180, res = { to: new THREE.Vector3(), normal: new THREE.Vector3(0, 1, 0), hit: false, dist: w.maxRange, victims: 0 };
+    if (this.world.insideSolid(origin)) { res.to.copy(origin); res.normal.copy(dir).negate(); res.hit = true; res.dist = 0; return res; }   // cano dentro de um sólido: explode ali
+    let len = w.maxRange;
+    const wh = this.world.raycast(origin, dir, len);
+    if (wh) { len = wh.distance; res.normal.copy(wh.normal); res.hit = true; }
+    if (dir.y < -1e-4) { const tg = -origin.y / dir.y; if (tg >= 0 && tg < len) { len = tg; res.normal.set(0, 1, 0); res.hit = true; } }
+    res.dist = len; res.to.copy(origin).addScaledVector(dir, len);
+    if (!res.hit) res.normal.copy(dir).negate();
+    const v = this.tmpV, c = this.tmpV2, tc = this.tmpV3;
+    // distância até a superfície da esfera (centro tc, raio r) se ela está dentro do cone e à vista; senão Infinity
+    const inCone = (r) => {
+      v.copy(tc).sub(origin); const d = v.length();
+      if (d > w.maxRange + r) return Infinity;
+      const ang = d > 1e-3 ? Math.acos(Math.max(-1, Math.min(1, v.dot(dir) / d))) : 0;
+      if (ang > half + Math.asin(Math.min(1, r / Math.max(d, r)))) return Infinity;
+      if (d > r + 0.2 && this.world.raycast(origin, c.copy(v).divideScalar(d), d - r)) return Infinity;   // parede no caminho
+      return Math.max(0, d - r);
+    };
+    for (const u of this.units) {
+      if (!u.alive || u === owner || u.team === team) continue;
+      const hs = this.hitOf(u); let best = Infinity;
+      for (let si = 0; si < hs.length; si++) { this.sphereCenter(u, si, tc); best = Math.min(best, inCone(hs[si].r)); }
+      if (best > w.maxRange) continue;
+      this.lastHead = false;   // lido pelo callback de abate (main.js) durante damage()
+      if (shooter === 'player' && this.onHit) this.onHit(false, u);
+      u.damage(damageAt(w, best), team, owner); res.victims++;
+    }
+    if (shooter === 'player') for (const d of this.targets) {   // boneco de treino
+      if (!d.alive) continue;
+      tc.copy(d.pivot.position); tc.y += 1.1;
+      const dist = inCone(0.55); if (dist > w.maxRange) continue;
+      d.damage(damageAt(w, dist)); res.victims++;
+      if (!d.alive && this.onKill) this.onKill(d);
+    }
+    return res;
   }
 
   update(dt) {

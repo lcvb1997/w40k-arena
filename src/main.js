@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { CHAPTERS } from './chapters.js';
-import { createMarine, loadMarines } from './marine.js';
+import { createMarine, loadMarines, loadWeaponAssets } from './marine.js';
+import { WEAPONS, HeatState, loadWeaponChoice } from './weapons.js';
+import { WeaponFx } from './weapon_fx.js';
 import { buildWorld, ENV_NAMES, GROUND_TEX } from './world.js';
 import { loadEnv } from './env.js';
 import { Player } from './player.js';
@@ -13,7 +15,7 @@ import { Battle, GOAL, TEAM_NAME } from './battle.js';
 import { NameTags } from './nametags.js';
 import { Net } from './net.js';
 import { RemotePlayers, SEND_HZ } from './remote.js';
-import { initAudio, playHit, playKill, playShot, playReload, playStep, playJump, playLand, playVoice, playVoiceAt, voiceBusy, playMusic, stopMusic, chainswordOn, chainswordOff, chainswordRev, playChainswordHit, playBolterDraw } from './audio.js';
+import { initAudio, playHit, playKill, playShot, playReload, playStep, playJump, playLand, playVoice, playVoiceAt, voiceBusy, playMusic, stopMusic, chainswordOn, chainswordOff, chainswordRev, playChainswordHit, playBolterDraw, playMeltagun, playMultimelta, playMeltaImpact, preloadMelta } from './audio.js';
 import { loadPainter, activeScheme, paintWire, chapterOfModel } from './painter.js';
 
 const RES_H = 720; // altura interna (antes 288 = pixelado demais)
@@ -30,6 +32,7 @@ const world = buildWorld(scene, env);
 const player = new Player(world);
 const cam = new ThirdPersonCamera(camera, world);
 const projectiles = new Projectiles(scene, world);
+const wfx = new WeaponFx(scene);   // efeitos da meltagun / multi-melta (src/weapon_fx.js)
 const dummy = new Dummy(scene, -8, 20); // boneco de treino perto do spawn
 projectiles.targets.push(dummy);
 const _aim = new THREE.Vector3();
@@ -58,7 +61,7 @@ const battle = new Battle(scene, world, projectiles, player, {
     const h = document.getElementById('hit'); h.classList.add('on'); requestAnimationFrame(() => requestAnimationFrame(() => h.classList.remove('on')));
   },
   onPlayerDown: (by) => { reloadT = 0; stopReload(); say('die', ['die'], 0, true); document.getElementById('deadBy').textContent = by ? `Killed by ${by}` : ''; document.getElementById('dead').classList.add('show'); },
-  onPlayerRespawn: () => { ammo = MAG; reloadT = 0; cam.yaw = battle.spawnYaw; cam.pitch = 0.22; document.getElementById('dead').classList.remove('show'); say('respawn', ['respawn'], 0, true); },   // fala de respawn
+  onPlayerRespawn: () => { ammo = MAG; reloadT = 0; applyPrimary(); cam.yaw = battle.spawnYaw; cam.pitch = 0.22; document.getElementById('dead').classList.remove('show'); say('respawn', ['respawn'], 0, true); },   // fala de respawn
   onEnd: (winner, time) => endMatch(winner, time),
   onRemoteHit: (u, n) => { net.send({ t: 'hit', v: u.id, d: n, h: projectiles.lastHead ? 1 : 0 }); u.marine.hit(); },   // multiplayer: o host aplica o dano
 });
@@ -94,7 +97,18 @@ projectiles.onNearMiss = () => say('fire', ['under_fire'], 6);                  
 function onMuzzle(origin, barrelDir) {
   // o projétil sai do cano e vai até o ponto que o crosshair está mirando
   projectiles.aimPoint(camera, _aim);
+  if (WEAPONS[primary].kind === 'cone') { coneBlast(origin); return; }
   projectiles.fire(origin, _aim, camera.getWorldDirection(new THREE.Vector3()), player.pos.clone().setY(player.pos.y + 1.45), battle.playerTeam || 'player', 'player', battle.playerUnit);
+}
+// meltagun / multi-melta: estrondo em cone a partir da boca do cano, na direção do crosshair (dano em todos os inimigos dentro do cone, ver Projectiles.coneBlast)
+const _bd = new THREE.Vector3(), _mz = new THREE.Vector3();
+function coneBlast(origin) {
+  _bd.copy(_aim).sub(origin);
+  if (_bd.length() < 2) camera.getWorldDirection(_bd);   // alvo colado no cano: usa a direção da câmera
+  _bd.normalize();
+  const r = projectiles.coneBlast(origin, _bd, WEAPONS[primary], battle.playerTeam || 'player', battle.playerUnit);
+  wfx.fireBlast(primary, origin, r.to, r.hit, r.normal);
+  if (r.hit) playMeltaImpact(0);
 }
 
 function resize() {
@@ -122,6 +136,7 @@ function setChapter(key) {
   marine = createMarine(CHAPTERS[key].model, null, null, 'bolter', activeScheme(key));
   scene.add(marine.root, marine.shadow);
   document.getElementById('hudChapter').textContent = CHAPTERS[key].name;
+  applyPrimary();   // arma principal escolhida em /loadout.html (vale em cada spawn)
 }
 
 // ---------- UI ----------
@@ -324,7 +339,19 @@ const NO_BOTS = new URLSearchParams(location.search).get('bots') === '0';   // ?
 const MELEE_DAMAGE = 34, MELEE_RANGE = 2.6, MELEE_ARC = Math.PI * 0.4, MELEE_RATE = 1.5;   // 34 de dano: 3 golpes derrubam os 100 de vida do boneco (o bolter faz 10 por tiro nele)
 const MELEE_SWINGS = [['marine:melee_1', 0.2], ['marine:melee_2', 0.41]];   // melee_3 fica de fora   // [clipe, fase do clipe em que a lâmina acerta]
 let weapon = 'bolter', swing = 0, strike = null, swingEnd = 0;
-const bolterFiring = () => weapon === 'bolter' && firing && reloadT <= 0 && ammo > 0 ;
+// weapon = slot em mãos ('bolter' = arma principal, 'chainsword' = corpo a corpo); primary = qual é a principal (escolha de /loadout.html: bolter | meltagun | multimelta)
+let primary = 'bolter', heat = null, wCooldown = 0;   // heat: calor das armas de cone (HeatState); wCooldown: s até o próximo tiro de cone
+function applyPrimary() {
+  let id = mp ? 'bolter' : loadWeaponChoice();   // multiplayer: só bolter até a etapa 3 (servidor e jogadores remotos ainda não conhecem as armas novas)
+  if (marine && !marine.setPrimary(id)) id = 'bolter';
+  primary = id; wCooldown = 0; heat = WEAPONS[id].heat ? new HeatState(WEAPONS[id]) : null;
+  if (id !== 'bolter') preloadMelta();
+  wfx.clear();
+}
+// gatilho apertado e arma em condição de atirar (bolter: pente e sem recarga; cone: sem superaquecer). Usado para andar devagar e a mira.
+const trigger = () => weapon === 'bolter' && firing && (primary === 'bolter' ? reloadT <= 0 && ammo > 0 : !!heat && heat.canFire);
+// o marine só dispara a animação/tiro quando também passou o intervalo entre tiros (cone)
+const bolterFiring = () => trigger() && (primary === 'bolter' || wCooldown <= 0);
 let quick = false, wantSwing = false;   // V: saca a espada, golpeia e guarda de volta (quick = sacou pelo V; wantSwing = golpe pendente até a espada estar pronta)
 function setWeapon(w, fast = false) {
   quick = false; wantSwing = false;   // troca manual (1/2) cancela o melee rápido
@@ -333,7 +360,7 @@ function setWeapon(w, fast = false) {
   if (w !== 'bolter') cam.zoomWant = 0;   // trocou para a espada com o botão direito apertado: solta o zoom
   if (w !== 'bolter') { stopReload(); reloadT = 0; }
   marine.setWeapon(w, fast);
-  if (w === 'bolter') setTimeout(() => { if (weapon === 'bolter' && state === 'play') playBolterDraw(); }, 250);   // engatilha quando o bolter volta à mão (a troca de postura leva 0,5 s)
+  if (w === 'bolter' && primary === 'bolter') setTimeout(() => { if (weapon === 'bolter' && state === 'play') playBolterDraw(); }, 250);   // engatilha quando o bolter volta à mão (a troca de postura leva 0,5 s)
 }
 function meleeHit() {   // a lâmina acerta: tudo à frente da mira (cone de ~72°) até MELEE_RANGE leva MELEE_DAMAGE
   const fx = -Math.sin(cam.yaw), fz = -Math.cos(cam.yaw), P = player.pos;
@@ -372,17 +399,25 @@ const MAG = 30, RELOAD_TIME = 2.4; // 30 balas por pente; reserva infinita (por 
 let ammo = MAG, reloadT = 0, reloadSrc = null;
 function stopReload() { try { reloadSrc && reloadSrc.stop(); } catch {} reloadSrc = null; }
 function startReload() {
-  if (weapon !== 'bolter' || reloadT > 0 || ammo >= MAG || battle.playerDead) return;
+  if (weapon !== 'bolter' || primary !== 'bolter' || reloadT > 0 || ammo >= MAG || battle.playerDead) return;
   reloadT = RELOAD_TIME; reloadSrc = playReload();
 }
-function onShot() { ammo--; playShot(CHAPTERS[chapterKey].side !== 'loyalist'); if (ammo <= 0) startReload(); }
+function onShot() {
+  const w = WEAPONS[primary];
+  if (w.kind === 'cone') { heat.shot(); wCooldown = 1 / w.rate; (primary === 'multimelta' ? playMultimelta : playMeltagun)(0); return; }   // cone: sem pente, o limite é o calor
+  ammo--; playShot(CHAPTERS[chapterKey].side !== 'loyalist'); if (ammo <= 0) startReload();
+}
 function updateAmmoHud() {
-  const sw = weapon === 'chainsword';
-  $('ammoN').textContent = sw ? 'MELEE' : ammo;
+  const sw = weapon === 'chainsword', w = WEAPONS[primary], cone = w.kind === 'cone';
+  $('ammoN').textContent = sw ? 'MELEE' : cone ? Math.max(0, heat.n - Math.round(heat.h)) : ammo;   // cone: tiros restantes até superaquecer
+  $('ammoSub').textContent = cone ? `/ ${heat.n}` : '/ ∞';
+  $('ammoWpn').textContent = sw ? 'Chainsword' : w.name;
   $('ammo').classList.toggle('melee', sw);
-  $('ammo').classList.toggle('empty', !sw && ammo <= 8);
-  $('ammo').classList.toggle('reloading', reloadT > 0);
-  $('ammoMsg').textContent = sw ? '1 · bolter' : reloadT > 0 ? 'reloading' : ammo <= 8 ? 'R to reload' : '2 · chainsword';
+  $('ammo').classList.toggle('cone', cone && !sw);
+  $('ammo').classList.toggle('empty', !sw && (cone ? heat.locked : ammo <= 8));
+  $('ammo').classList.toggle('reloading', !cone && reloadT > 0);
+  if (cone) { $('heatFill').style.width = `${Math.round(heat.frac * 100)}%`; $('heatFill').classList.toggle('hot', heat.frac > 0.7); }
+  $('ammoMsg').textContent = sw ? '1 · ' + w.name.toLowerCase() : cone ? (heat.locked ? `overheated · ${heat.lockT.toFixed(1)} s` : '2 · chainsword') : reloadT > 0 ? 'reloading' : ammo <= 8 ? 'R to reload' : '2 · chainsword';
 }
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 document.addEventListener('mousedown', (e) => { if (e.button === 2 && state === 'play' && weapon === 'bolter') cam.zoomWant = 1; });   // com a espada não há zoom
@@ -412,7 +447,8 @@ function readInput() {
     y: k('KeyW') + k('ArrowUp') - k('KeyS') - k('ArrowDown'),
     sprint: (keys.has('ShiftLeft') || keys.has('ShiftRight')) && !(marine && marine.meleeing),   // sem correr durante o golpe de espada
     jumpPressed,
-    firing: bolterFiring() || cam.zoomWant > 0, // atirando ou mirando (botão direito): anda devagar, sem correr
+    firing: trigger() || cam.zoomWant > 0, // atirando ou mirando (botão direito): anda devagar, sem correr
+    speedMul: weapon === 'bolter' ? WEAPONS[primary].moveMult : 1,   // peso da arma na mão (multi-melta 0,7)
     turn: !!(marine && marine.meleeing), // golpe de espada: encara a mira, mas sem reduzir a velocidade
     aim: true, // o corpo sempre encara a direção da mira (mouse)
   };
@@ -492,7 +528,7 @@ $('lbStart').addEventListener('click', () => net.send({ t: net.lobby.phase === '
 $('lbClose').addEventListener('click', () => { net.close(); remotes.clear(); mp = false; lobbyShow(false); lobbyRender(); });
 
 // ---------- Loop ----------
-await Promise.all([loadPainter(), loadMarines(Object.values(CHAPTERS).map((c) => c.model))]);
+await Promise.all([loadPainter(), loadWeaponAssets(), loadMarines(Object.values(CHAPTERS).map((c) => c.model))]);
 select = new HeroSelect(scene, camera, canvas, CHAPTERS, (ch) => createMarine(ch.model, null, null, 'bolter', activeScheme(chapterOfModel(ch.model))), { onSelect: describe, onConfirm: () => { if (!net.connected) startPlay(); }, env });
 setSide('loyalist');
 select.select(chapterKey);
@@ -555,6 +591,12 @@ function frame() {
   if (marine) { if (battle.playerDead && !marine.dead) marine.die(); else if (!battle.playerDead && marine.dead) marine.revive(); }   // caído: animação de morte do DoW
   battle.update(dt, camera, state === 'play');
   if (state === 'play') projectiles.update(dt);
+  if (state === 'play') {   // armas de cone: intervalo entre tiros, calor e vapor da ventilação
+    wCooldown = Math.max(0, wCooldown - dt);
+    if (heat) heat.update(dt);
+    if (heat && heat.locked && marine && weapon === 'bolter' && !battle.playerDead) { marine.muzzleWorld(_mz); marine.barrelDir(_bd); wfx.vent(true, _mz, _bd, dt); } else wfx.vent(false);
+  }
+  wfx.update(dt);
   updateScoreHud();
   tags.update(dt, camera, battle, state === 'play');
   world.update(t, camera);
@@ -562,6 +604,7 @@ function frame() {
   if (state === 'play' && reloadT > 0) { reloadT -= dt; if (reloadT <= 0) { reloadT = 0; ammo = MAG; } }
   updateAmmoHud();
   $('cross').classList.toggle('fire', state === 'play' && bolterFiring());
+  for (const id of ['meltagun', 'multimelta']) $('cross').classList.toggle(`w-${id}`, state === 'play' && weapon === 'bolter' && primary === id);   // mira por arma
   $('cross').classList.toggle('reload', reloadT > 0);
   $('cross').classList.toggle('ads', cam.zoomWant > 0 && state === 'play');
   if (state !== 'play') cam.zoomWant = 0;

@@ -106,8 +106,20 @@
   #ammo .n small { font-size:16px; opacity:.7; }
   #ammo.empty .n { color:#ff7a4a; }
   #ammo.reloading { color:#ff9a52; }
+  #ammoWpn { font-size:12px; letter-spacing:.16em; text-transform:uppercase; opacity:.85; }
+  #heatBar { display:none; width:150px; height:7px; margin:4px 0 2px auto; border:1px solid #000; background:#0009; box-shadow:0 0 0 1px #3a3328; }
+  #ammo.cone #heatBar { display:block; }
+  #heatFill { display:block; height:100%; width:0; background:linear-gradient(90deg,#d9a02a,#ff8a1a); }
+  #heatFill.hot { background:linear-gradient(90deg,#ff8a1a,#ff3a1a); }
+  #ammo.cone.empty #heatFill { animation: heatblink .3s steps(2) infinite; }
+  @keyframes heatblink { 50% { opacity:.35; } }
   #ammo.melee .n { font-size:26px; } #ammo.melee .n small { display:none; }
   #cross.reload i:not(.d) { opacity:.35; }
+  /* armas de cone: o aro mostra a abertura do cone do estrondo (meltagun fechado e fino, multi-melta largo) */
+  #cross.w-meltagun, #cross.w-multimelta { --g:14px; }
+  #cross.w-meltagun::after, #cross.w-multimelta::after { content:''; position:absolute; left:calc(-1 * var(--r)); top:calc(-1 * var(--r)); width:calc(2 * var(--r)); height:calc(2 * var(--r)); border:1px solid rgba(255,150,70,.75); border-radius:50%; box-shadow:0 0 0 1px #000a; }
+  #cross.w-meltagun { --r:22px; } #cross.w-multimelta { --r:34px; --g:22px; }
+  #cross.w-meltagun.ads { --r:13px; } #cross.w-multimelta.ads { --r:20px; --g:12px; }
   /* crosshair: zona de disparo, no centro da tela */
   #cross { position:fixed; left:50%; top:50%; width:0; height:0; display:none; pointer-events:none; z-index:5; --g:9px; }
   #cross.show { display:block; }
@@ -274,7 +286,7 @@
   <div class="opt" data-i="3" style="left:11%;top:50%">Enemy<small>spotted</small></div>
   <div class="dot" id="wheelDot"></div></div>
 
-<div id="ammo"><div class="n"><span id="ammoN">30</span> <small>/ ∞</small></div><div id="ammoMsg"></div></div>
+<div id="ammo"><div id="ammoWpn"></div><div class="n"><span id="ammoN">30</span> <small id="ammoSub">/ ∞</small></div><div id="heatBar"><i id="heatFill"></i></div><div id="ammoMsg"></div></div>
 
 <div id="hud">
   <div id="hudChapter" hidden></div>
