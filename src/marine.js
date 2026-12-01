@@ -4,6 +4,7 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import { psxMaterial } from './psx.js';
 import { reloadTarget, reloadWeights, solveTwoBone } from './reload.js';
 import { buildPainted, defaultScheme, chapterOfModel } from './painter.js';
+import { WEAPONS } from './weapons.js';
 // customizador desativado por enquanto: import { applyLoadout } from './custom.js';
 
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -94,6 +95,10 @@ export async function loadWeaponAssets() {
   weaponAssets = { fit, info, gltf, calib: { ...file, ...local } };
   return weaponAssets;
 }
+// Animações por arma (tools/dow/bake_ua.py a partir do space_marine_tactical.whm do UA; no UA, space_marine_tactical.whe): a multi-melta é arma PESADA ('hvy'): tiro do canhão de
+// plasma (idle_firing_plasma_cannon) e, parado/correndo, a postura de arma pesada (heavy_idle/heavy_run: inferido da classe 'hvy', o mapeamento não é legível no .whe);
+// a meltagun é arma de assalto ('aslt'): tiro do lança-chamas (idle_firing_flamer), parado/correndo como o bolter. Bolter: fire / idle_1 / run_3.
+const WEAPON_ANIM = { meltagun: { fire: 'flamer_fire' }, multimelta: { fire: 'heavy_fire', idle: 'heavy_idle', run: 'heavy_run' } };
 // boca do cano (markers do DoW; a multi-melta tem dois canos: usa o ponto médio) no referencial da família
 const MUZZLE_MARKERS = { meltagun: ['marker_melta_gun_muzzle'], multimelta: ['marker_melta_barrel_1', 'marker_melta_barrel_2'] };
 
@@ -490,11 +495,17 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
       }
     }
   }
+  // clipes em uso (mudam com a arma principal): tiro, parado e correndo. O tiro é encaixado no intervalo entre disparos da arma (0,9 x o intervalo).
+  function useWeaponAnim(id) {
+    const an = WEAPON_ANIM[id], w = WEAPONS[id], f = an?.fire && clips[an.fire];
+    FIRE = f || clips.fire; FIRE_RATE = f ? Math.min(3.2, Math.max(0.8, (f.duration * w.rate) / 0.9)) : 3.2;
+    IDLE_A = (an?.idle && clips[an.idle]) || IDLE_B; RUN_A = (an?.run && clips[an.run]) || RUN_B;
+  }
   function setPrimary(id, calib = null) {   // calib (opcional): ajuste fino a usar no lugar do salvo (página de calibração)
     if (id === primary && !calib) return true;
     if (primaryMesh) { primaryMesh.parent?.remove(primaryMesh); primaryMesh = null; }
     clearBack(); gripVec = null; primaryKey = null;
-    primary = 'bolter';
+    primary = 'bolter'; useWeaponAnim('bolter');
     if (flash && flashHome) flash.position.copy(flashHome);
     const fit = weaponAssets?.fit[key];
     if (id !== 'bolter' && rHand && handRestInv && fit && weaponAssets.gltf[`${fit.family}_${id}`]) {
@@ -502,7 +513,7 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
       const M = calibMatrix(c).multiply(handRestInv.clone().multiply(T));   // ajuste fino (na mão) por cima do encaixe do modelo
       const g = weaponAssets.gltf[k].clone(true); psxPart(g);
       g.matrixAutoUpdate = false; g.matrix.copy(M);
-      rHand.add(g); primaryMesh = g; primary = id; primaryKey = k;
+      rHand.add(g); primaryMesh = g; primary = id; primaryKey = k; useWeaponAnim(id);
       gripVec = c?.grip ? new THREE.Vector3(...c.grip) : null;
       const marks = weaponAssets.info[k].markers, pts = MUZZLE_MARKERS[id].filter((m) => marks[m]).map((m) => new THREE.Vector3(...marks[m]));
       if (flash && pts.length) flash.position.copy(pts.reduce((a, p) => a.add(p), new THREE.Vector3()).multiplyScalar(1 / pts.length).applyMatrix4(M));
@@ -571,11 +582,12 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
 
   // idle_1 = idle de pé do DoW com o bolter junto ao peito (aim_idle é overlay de mira: braços abertos e raiz girando 360°)
   // run_3: tronco menos curvado (~30°) e mão esquerda sempre no bolter; run_1 chega a 50° e 20° de lado
-  const IDLE_B = clips.idle_1, RUN_B = clips.run_3, FIRE = clips.fire;
+  const IDLE_B = clips.idle_1, RUN_B = clips.run_3;
+  let FIRE = clips.fire, IDLE_A = IDLE_B, RUN_A = RUN_B;   // clips em uso: ver useWeaponAnim
   // com a Chainsword: postura e corrida de corpo a corpo do DoW (melee_idle_1 / melee_run)
   const IDLE_M = meleeClips['marine:melee_idle_1'], RUN_M = meleeClips['marine:melee_run'];
   const MELEE_IN = 0.12, MELEE_OUT = 0.2; // s: entrada e saída do golpe por cima da postura/corrida
-  const FIRE_RATE = 3.2; // velocidade da animação de disparo: 1 = original do DoW (1,75 tiros/s); 3.2 = ~5,6 tiros/s
+  let FIRE_RATE = 3.2; // velocidade da animação de disparo: 1 = original do DoW (1,75 tiros/s); 3.2 = ~5,6 tiros/s
   const RUN_REF = 4.2; // velocidade (m/s) em que o ciclo toca em tempo real; maior = passada mais longa (1 ciclo = 2 passos = RUN_REF * 0,63 s de chão)
   // reação ao dano (flinch): clipe 'damage' do DoW só no tronco/braços/cabeça, por cima de idle/corrida/tiro
   // morte: um dos clipes 'die_N' do DoW assume o corpo todo (pernas e raiz inclusive) e fica no último quadro
@@ -631,7 +643,7 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
     syncWeaponMeshes();
     const stSm = smooth(s.stW);   // peso suavizado da postura de espada
     const mel = gun === 'chainsword' || s.stW > 0.3;   // sacando/guardando: sem tiro, mira nem recarga
-    const IDLE = IDLE_B, RUN = RUN_B;
+    const IDLE = IDLE_A, RUN = RUN_A;
     if (mel && (st.firing || st.ads || st.reload >= 0 || st.aimPoint)) st = { ...st, firing: false, ads: false, reload: -1, aimPoint: null };   // sem tiro, mira nem recarga com a espada
     // golpe: clipe de corpo a corpo por cima do corpo todo (pernas inclusive), com entrada/saída suaves
     let meleeW = 0, mc = null, mph = 0;
