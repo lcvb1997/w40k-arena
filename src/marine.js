@@ -457,7 +457,7 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
   });
   function clearBack() {
     if (tank) { tank.parent?.remove(tank); tank = null; }
-    if (hose) { hose.A.parent?.remove(hose.A); hose.B.parent?.remove(hose.B); root.remove(hose.mesh); hose.mesh.geometry.dispose(); hose = null; }
+    if (hose) { hose.A.parent?.remove(hose.A); hose.B.parent?.remove(hose.B); if (hose.mesh) { root.remove(hose.mesh); hose.mesh.geometry.dispose(); } hose = null; }
     if (backMesh) backMesh.visible = true;
   }
   // Multi-melta: o tanque substitui a mochila (preso ao osso spine2) e um cabo flexível liga o tanque à arma. O esqueleto em repouso dos modelos comuns é idêntico ao do DoW,
@@ -474,7 +474,21 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
     A.position.set(...h.a).applyMatrix4(MB); spineBone.add(A);
     B.position.set(...h.b).applyMatrix4(M); handBone.add(B);
     const pa = new THREE.Vector3(...h.a).add(d), pw = new THREE.Vector3(...h.b).applyMatrix4(T);   // em repouso (espaço do modelo): define o comprimento do cabo
-    hose = { A, B, len: pa.distanceTo(pw) * 1.25 + 0.15, mesh: makeHose() }; root.add(hose.mesh);
+    hose = { A, B, len: pa.distanceTo(pw) * 1.25 + 0.15, mesh: null };
+    // cabo ORIGINAL do DoW (cable_multimelta.glb): vértices em coordenadas cruas do DoW; cada vértice é a mistura de 3 âncoras (pesos em weapons.json): a arma (segue a mão),
+    // o tanque (segue o spine2) e o meio, que pende. O lado da arma passa por F no Chaos (a arma lá está no referencial do kit Chaos).
+    const cg = weaponAssets.gltf.cable_multimelta, ci = weaponAssets.info.cable_multimelta;
+    if (cg && ci) {
+      const cab = cg.clone(true); psxPart(cab); let m = null; cab.traverse((o) => { if (o.isMesh && !m) m = o; });
+      if (m) {
+        m.parent.remove(m); m.matrixAutoUpdate = true; m.position.set(0, 0, 0); m.quaternion.identity(); m.scale.set(1, 1, 1); m.geometry = m.geometry.clone(); m.frustumCulled = false;
+        m.material.side = THREE.DoubleSide;
+        m.geometry.attributes.position.setUsage(THREE.DynamicDrawUsage); m.geometry.attributes.normal.setUsage(THREE.DynamicDrawUsage);
+        hose.mesh = m; hose.rest = Float32Array.from(m.geometry.attributes.position.array); hose.restN = Float32Array.from(m.geometry.attributes.normal.array); hose.cw = ci.cw;
+        hose.F = ci.F?.[family] ? new THREE.Matrix4().set(...ci.F[family]) : new THREE.Matrix4();
+        root.add(m);
+      }
+    }
   }
   function setPrimary(id, calib = null) {   // calib (opcional): ajuste fino a usar no lugar do salvo (página de calibração)
     if (id === primary && !calib) return true;
@@ -497,34 +511,28 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
     syncWeaponMeshes();
     return primary === id;
   }
-  // cabo flexível (tubo de 12 segmentos x 5 lados): curva quadrática do tanque à arma, com folga que pende; recalculado a cada quadro
-  const HOSE_N = 12, HOSE_S = 5, HOSE_RAD = 0.028;
-  function makeHose() {
-    const nv = (HOSE_N + 1) * HOSE_S, geo = new THREE.BufferGeometry(), idx = [];
-    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(nv * 3), 3)); geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(nv * 3), 3));
-    for (let i = 0; i < HOSE_N; i++) for (let j = 0; j < HOSE_S; j++) { const a = i * HOSE_S + j, b = i * HOSE_S + ((j + 1) % HOSE_S), c = a + HOSE_S, d = b + HOSE_S; idx.push(a, c, b, b, c, d); }
-    geo.setIndex(idx);
-    const mesh = new THREE.Mesh(geo, psxMaterial({ color: new THREE.Color(0.17, 0.17, 0.19), map: null }));
-    mesh.material.side = THREE.DoubleSide; mesh.frustumCulled = false; return mesh;
-  }
-  const _h0 = new THREE.Vector3(), _h1 = new THREE.Vector3(), _h2 = new THREE.Vector3(), _hp = new THREE.Vector3(), _ht = new THREE.Vector3(), _hn = new THREE.Vector3(), _hb = new THREE.Vector3(), _hr = new THREE.Vector3();
+  // cabo: a cada quadro refaz os vértices (espaço local do root, que não é espelhado). p = wh*Ah(v) + wb*Ab(v) + wm*(média + folga que pende); Ah/Ab = matrizes da arma/tanque.
+  const _h0 = new THREE.Vector3(), _h1 = new THREE.Vector3(), _ih = new THREE.Matrix4(), _Ah = new THREE.Matrix4(), _Ab = new THREE.Matrix4();
   function hoseStep() {
-    if (!hose) return;
-    hose.A.getWorldPosition(_h0); hose.B.getWorldPosition(_h1); root.worldToLocal(_h0); root.worldToLocal(_h1);
-    const slack = Math.max(0, hose.len - _h0.distanceTo(_h1));
-    _h2.copy(_h0).add(_h1).multiplyScalar(0.5); _h2.y -= Math.min(0.45, slack * 0.8 + 0.06);   // controle: ponto médio, mais baixo quanto maior a folga
-    const pos = hose.mesh.geometry.attributes.position, nor = hose.mesh.geometry.attributes.normal;
-    for (let i = 0; i <= HOSE_N; i++) {
-      const t = i / HOSE_N, u = 1 - t;
-      _hp.copy(_h0).multiplyScalar(u * u).addScaledVector(_h2, 2 * u * t).addScaledVector(_h1, t * t);
-      _ht.copy(_h2).sub(_h0).multiplyScalar(2 * u).addScaledVector(_hr.copy(_h1).sub(_h2), 2 * t).normalize();
-      _hr.set(0, 1, 0); if (Math.abs(_ht.y) > 0.95) _hr.set(1, 0, 0);
-      _hn.crossVectors(_ht, _hr).normalize(); _hb.crossVectors(_ht, _hn);
-      for (let j = 0; j < HOSE_S; j++) {
-        const a = (j / HOSE_S) * Math.PI * 2, c = Math.cos(a), sn = Math.sin(a), k = i * HOSE_S + j;
-        const nx = _hn.x * c + _hb.x * sn, ny = _hn.y * c + _hb.y * sn, nz = _hn.z * c + _hb.z * sn;
-        pos.setXYZ(k, _hp.x + nx * HOSE_RAD, _hp.y + ny * HOSE_RAD, _hp.z + nz * HOSE_RAD); nor.setXYZ(k, nx, ny, nz);
-      }
+    if (!hose || !hose.mesh || !primaryMesh || !tank) return;
+    root.updateWorldMatrix(true, false); primaryMesh.updateWorldMatrix(true, false); tank.updateWorldMatrix(true, false);
+    _ih.copy(root.matrixWorld).invert();
+    _Ah.multiplyMatrices(_ih, primaryMesh.matrixWorld).multiply(hose.F); _Ab.multiplyMatrices(_ih, tank.matrixWorld);
+    hose.A.getWorldPosition(_h0); hose.B.getWorldPosition(_h1);
+    const sag = Math.min(0.45, Math.max(0, hose.len - _h0.distanceTo(_h1)) * 0.8 + 0.06);   // folga: quanto o meio do cabo pende
+    const h = _Ah.elements, t = _Ab.elements, R = hose.rest, RN = hose.restN, W = hose.cw;
+    const pos = hose.mesh.geometry.attributes.position, nor = hose.mesh.geometry.attributes.normal, P = pos.array, N = nor.array;
+    for (let i = 0, n = R.length / 3; i < n; i++) {
+      const x = R[i * 3], y = R[i * 3 + 1], z = R[i * 3 + 2], nx = RN[i * 3], ny = RN[i * 3 + 1], nz = RN[i * 3 + 2], wh = W[i * 3], wb = W[i * 3 + 1], wm = W[i * 3 + 2];
+      const ax = h[0] * x + h[4] * y + h[8] * z + h[12], ay = h[1] * x + h[5] * y + h[9] * z + h[13], az = h[2] * x + h[6] * y + h[10] * z + h[14];
+      const bx = t[0] * x + t[4] * y + t[8] * z + t[12], by = t[1] * x + t[5] * y + t[9] * z + t[13], bz = t[2] * x + t[6] * y + t[10] * z + t[14];
+      P[i * 3] = wh * ax + wb * bx + wm * 0.5 * (ax + bx);
+      P[i * 3 + 1] = wh * ay + wb * by + wm * (0.5 * (ay + by) - sag);
+      P[i * 3 + 2] = wh * az + wb * bz + wm * 0.5 * (az + bz);
+      const anx = h[0] * nx + h[4] * ny + h[8] * nz, any = h[1] * nx + h[5] * ny + h[9] * nz, anz = h[2] * nx + h[6] * ny + h[10] * nz;
+      const bnx = t[0] * nx + t[4] * ny + t[8] * nz, bny = t[1] * nx + t[5] * ny + t[9] * nz, bnz = t[2] * nx + t[6] * ny + t[10] * nz;
+      const ux = wh * anx + wb * bnx + wm * 0.5 * (anx + bnx), uy = wh * any + wb * bny + wm * 0.5 * (any + bny), uz = wh * anz + wb * bnz + wm * 0.5 * (anz + bnz);
+      const l = Math.hypot(ux, uy, uz) || 1; N[i * 3] = ux / l; N[i * 3 + 1] = uy / l; N[i * 3 + 2] = uz / l;
     }
     pos.needsUpdate = nor.needsUpdate = true;
   }
@@ -539,7 +547,7 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
     if (instant) s.stW = w === 'chainsword' ? 1 : 0;
     syncWeaponMeshes();
   }
-  function syncWeaponMeshes() { sword.visible = s.stW > 0.5; if (gunMesh) gunMesh.visible = s.stW <= 0.5 && primary === 'bolter'; if (primaryMesh) primaryMesh.visible = s.stW <= 0.5; if (hose) hose.mesh.visible = s.stW <= 0.5; }
+  function syncWeaponMeshes() { sword.visible = s.stW > 0.5; if (gunMesh) gunMesh.visible = s.stW <= 0.5 && primary === 'bolter'; if (primaryMesh) primaryMesh.visible = s.stW <= 0.5; if (hose?.mesh) hose.mesh.visible = s.stW <= 0.5; }
 
   // Eixo da elevação da mira = eixo lateral do modelo (X). O corpo já encara a direção da câmera, então X é o eixo lateral da
   // câmera: elevar o tronco em torno dele é um "assentir" puro, sem inclinar para os lados na tela. (Usar o eixo do próprio
