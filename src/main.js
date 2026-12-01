@@ -5,12 +5,16 @@ import { WEAPONS, HeatState, loadWeaponChoice } from './weapons.js';
 import { WeaponFx } from './weapon_fx.js';
 import { buildWorld, ENV_NAMES, GROUND_TEX } from './world.js';
 import { loadEnv } from './env.js';
+import { buildConquestWorld, CQ_POINTS, CQ_COLORS } from './conquest_map.js';
+import { CQ } from './conquest.js';
+import { drawMap, pickOption } from './map_view.js';
+import { WAR_FOG } from './sky.js';
 import { Player } from './player.js';
 import { ThirdPersonCamera } from './camera.js';
 import { psxUniforms } from './psx.js';
 import { Projectiles } from './projectiles.js';
 import { HeroSelect } from './select.js';
-import { Battle, GOAL, TEAM_NAME } from './battle.js';
+import { Battle, GOAL, TEAM_NAME, CQ_WAIT } from './battle.js';
 import { NameTags } from './nametags.js';
 import { Net } from './net.js';
 import { RemotePlayers, SEND_HZ } from './remote.js';
@@ -34,7 +38,11 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(70, 16 / 9, 0.1, 320);
 const env = await loadEnv(ENV_NAMES, { textures: GROUND_TEX });   // peças e texturas reais do DoW (public/models/env)
-const world = buildWorld(scene, env);
+// os mapas ficam em grupos separados: o da cidade (mata-mata) e o da Conquista (criado na primeira vez que se joga); só um fica visível
+const cityRoot = new THREE.Group(); scene.add(cityRoot);
+const cityWorld = buildWorld(cityRoot, env);
+let world = cityWorld, cqWorld = null, cqRoot = null;
+scene.background = new THREE.Color(WAR_FOG); scene.fog = new THREE.Fog(WAR_FOG, 60, 220);
 const player = new Player(world);
 const cam = new ThirdPersonCamera(camera, world);
 const projectiles = new Projectiles(scene, world);
@@ -64,23 +72,37 @@ const battle = new Battle(scene, world, projectiles, player, {
     if (marine) marine.hit();
     const h = document.getElementById('hit'); h.classList.add('on'); requestAnimationFrame(() => requestAnimationFrame(() => h.classList.remove('on')));
   },
-  onPlayerDown: (by) => { reloadT = 0; stopReload(); say('die', ['die'], 0, true); document.getElementById('deadBy').textContent = by ? `Killed by ${by}` : ''; document.getElementById('dead').classList.add('show'); },
+  onPlayerDown: (by) => { reloadT = 0; stopReload(); say('die', ['die'], 0, true); document.getElementById('deadBy').textContent = by ? `Killed by ${by}` : ''; if (by) feed('death', by); if (battle.conquest) beginDeploy(by); else document.getElementById('dead').classList.add('show'); },
   onPlayerRespawn: () => { ammo = MAG; reloadT = 0; applyPrimary(); cam.yaw = battle.spawnYaw; cam.pitch = 0.22; document.getElementById('dead').classList.remove('show'); say('respawn', ['respawn'], 0, true); },   // fala de respawn
   onEnd: (winner, time) => endMatch(winner, time),
+  onPoint: (e) => pointToast(e),
   onRemoteHit: (u, n) => { net.send({ t: 'hit', v: u.id, d: n, h: projectiles.lastHead ? 1 : 0, b: blastSeq }); u.marine.hit(); },   // b: nº do estrondo (armas de cone: vários alvos por tiro)   // multiplayer: o host aplica o dano
 });
 const tags = new NameTags(document.getElementById('tags'));
 // confirmação de abate / assistência (centro da tela, some sozinha)
+const emblemImg = (team) => {   // símbolo da facção (loyal = Space Marines, chaos = Chaos)
+  const img = document.createElement('img');
+  img.className = 'emblem';
+  img.src = team === 'loyal' ? 'images/space marines symbol.png' : 'images/chaos marines symbol.png';
+  return img;
+};
+// "símbolo da facção - nome - defeated you": quem te abateu (o inimigo é sempre do time oposto ao seu)
+function killerLine(name, cls = '') {
+  const el = document.createElement('div'), b = document.createElement('b'), sm = document.createElement('small');
+  el.className = cls; b.textContent = name; sm.textContent = 'defeated you';
+  el.append(emblemImg(teamOf() === 'loyal' ? 'chaos' : 'loyal'), b, sm);
+  return el;
+}
 function feed(kind, name) {
-  const box = document.getElementById('feed'), el = document.createElement('div');
-  el.className = `it ${kind}`;
-  el.innerHTML = kind === 'kill' ? '<small>Eliminated</small><b></b>' : '<small>Assist</small><b></b>';
-  el.lastChild.textContent = name;
-  if (kind === 'kill') {   // emblema da facção de quem abateu, à esquerda do nome da vítima
-    const img = document.createElement('img');
-    img.className = 'emblem';
-    img.src = teamOf() === 'loyal' ? 'images/space marines symbol.png' : 'images/chaos marines symbol.png';
-    el.prepend(img);
+  const box = document.getElementById('feed');
+  let el;
+  if (kind === 'death') el = killerLine(name, 'it death');
+  else {
+    el = document.createElement('div');
+    el.className = `it ${kind}`;
+    el.innerHTML = kind === 'kill' ? '<small>Eliminated</small><b></b>' : '<small>Assist</small><b></b>';
+    el.lastChild.textContent = name;
+    if (kind === 'kill') el.prepend(emblemImg(teamOf()));   // emblema da facção de quem abateu, à esquerda do nome da vítima
   }
   box.appendChild(el);
   while (box.children.length > 4) box.firstChild.remove();
@@ -163,10 +185,26 @@ function describe(key, ch) {
 }
 // ---- tela de nome de usuário (vem antes da seleção de personagem) ----
 $('nameBtn').addEventListener('click', () => { if (state === 'menu') location.href = './index.html'; });   // trocar o nome: volta para a página do nome
+// ---- modo de jogo: 'dm' (mata-mata na cidade) ou 'conquest' (mapa novo, pontos de captura) ----
+let gameMode = 'dm';
+try { if (localStorage.getItem('w40k_mode') === 'conquest') gameMode = 'conquest'; } catch { /* ok */ }
+function setWorld(w) {
+  world = w; player.world = w; cam.world = w; projectiles.world = w; battle.world = w;
+  cityRoot.visible = w === cityWorld; if (cqRoot) cqRoot.visible = w !== cityWorld;
+}
+function setMode(m) {
+  gameMode = m; try { localStorage.setItem('w40k_mode', m); } catch { /* ok */ }
+  $('modeBtn').textContent = m === 'conquest' ? 'Mode: Conquest' : 'Mode: Deathmatch';
+  $('modeBtn').classList.toggle('cq', m === 'conquest');
+  lobbyShow($('lobby').classList.contains('show'));
+}
+$('modeBtn').addEventListener('click', () => { if (state === 'menu') setMode(gameMode === 'dm' ? 'conquest' : 'dm'); });
+const cqPlaying = () => gameMode === 'conquest' && !mp;
 function enterMenu() {
   if (mp) { net.send({ t: 'leave_match' }); mp = false; remotes.clear(); }
   state = 'menu'; playMusic('menu', { gain: 0.5, loop: true });
   $('nameBtn').textContent = username;
+  setWorld(cityWorld); $('pts').classList.remove('show'); $('ptTags').classList.remove('show');
   player.reset();
   battle.dispose();
   if (marine) { scene.remove(marine.root); scene.remove(marine.shadow); marine = null; }
@@ -191,13 +229,21 @@ function beginMatch() {
   remotes.clear();
   ammo = MAG; reloadT = 0;
   weapon = 'bolter'; strike = null; swing = 0;
-  battle.start(teamOf(), username, !mp && !NO_BOTS, mp ? null : TRAIN_TARGET);   // single player: sem bots (?bots=1 liga o 5 x 5) e com o soldado do Caos de treino
+  if (cqPlaying()) {   // Conquista: mapa novo, pontos de captura e bots dos dois lados (o mapa é criado na primeira partida)
+    if (!cqWorld) { cqRoot = new THREE.Group(); scene.add(cqRoot); cqWorld = buildConquestWorld(cqRoot, env); }
+    setWorld(cqWorld); player.reset();
+    battle.start(teamOf(), username, true, null, { world: cqWorld, points: CQ_POINTS, botsPerSide: 8 });
+    buildPointsHud();
+  } else {
+    setWorld(cityWorld); $('pts').classList.remove('show'); $('ptTags').classList.remove('show');
+    battle.start(teamOf(), username, !mp && !NO_BOTS, mp ? null : TRAIN_TARGET);   // single player: sem bots (?bots=1 liga o 5 x 5) e com o soldado do Caos de treino
+  }
   tags.clear(); $('feed').textContent = '';
   cam.yaw = battle.spawnYaw; cam.pitch = 0.22;   // olha para a praça (o Imperium nasce ao sul, o Chaos ao norte)
   battle.mpId = mp ? net.id : null;
   show('result', false); $('dead').classList.remove('show');
   $('score').classList.add('show'); $('hp').classList.add('show');
-  $('scLabelA').textContent = TEAM_NAME.loyal; $('scLabelB').textContent = TEAM_NAME.chaos; $('scGoal').textContent = GOAL;
+  $('scLabelA').textContent = battle.conquest ? 'Imperium · tickets' : TEAM_NAME.loyal; $('scLabelB').textContent = battle.conquest ? 'Chaos · tickets' : TEAM_NAME.chaos; $('scGoal').textContent = GOAL;
   $('score').dataset.me = teamOf();
 }
 const fmtTime = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
@@ -207,7 +253,9 @@ function endMatch(winner, time) {
   const won = winner === teamOf();
   $('resTitle').textContent = won ? 'Victory' : 'Defeat';
   $('resTitle').className = won ? 'win' : 'lose';
-  $('resSub').textContent = `${TEAM_NAME[winner]} reached ${GOAL} kills in ${fmtTime(time)} · Imperium ${battle.score.loyal} × ${battle.score.chaos} Chaos`;
+  $('resSub').textContent = battle.conquest
+    ? `${TEAM_NAME[winner]} won in ${fmtTime(time)} · tickets Imperium ${battle.conquest.tickets.loyal} × ${battle.conquest.tickets.chaos} Chaos`
+    : `${TEAM_NAME[winner]} reached ${GOAL} kills in ${fmtTime(time)} · Imperium ${battle.score.loyal} × ${battle.score.chaos} Chaos`;
   show('result', true); $('dead').classList.remove('show');
   playMusic(winner);   // vitória: tema do seu time; derrota: tema de quem venceu
 }
@@ -230,7 +278,7 @@ $('start').addEventListener('click', startPlay);
 // ESC solta o mouse: mostra o botão Change marine, mas o jogo NÃO pausa (state continua 'play').
 document.addEventListener('pointerlockchange', () => {
   const locked = document.pointerLockElement === canvas;
-  if (state === 'play') show('pause', !locked);
+  if (state === 'play') show('pause', !locked && !deploying());   // escolhendo onde reaparecer o mouse fica solto de propósito
   if (!locked && wheel.open) wheelSet(false);
 });
 // ESC também por tecla: quem entrou na partida sem clique (multiplayer) não tem o mouse capturado, então não haveria pointerlockchange.
@@ -294,6 +342,7 @@ const keys = new Set();
 let jumpPressed = false;
 window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyQ' && !e.repeat && state === 'play') wheelSet(true);
+  if (e.code === 'KeyM' && !e.repeat && state === 'play' && !deploying()) mapSet(!$('map').classList.contains('show'));   // M: mapa tático
   if (e.code === 'KeyR' && !e.repeat && state === 'play') startReload();
   if (e.code === 'KeyV' && !e.repeat) startQuickMelee();   // V = saca a espada, golpeia e guarda
   if ((e.code === 'Digit1' || e.code === 'Numpad1') && !e.repeat) setWeapon('bolter');       // 1 = bolter
@@ -415,14 +464,104 @@ document.addEventListener('mousemove', (e) => {
   if (state === 'play' && document.pointerLockElement === canvas) { if (wheel.open) wheelMove(e.movementX, e.movementY); else cam.look(e.movementX, e.movementY); }
 });
 
+// ---- HUD da Conquista: fichas A..E no topo, letras sobre os pontos no mundo e avisos de captura ----
+const _pv = new THREE.Vector3();
+let ptEls = [], ptTagEls = [], _ptKey = '';
+const hex = (c) => `#${c.toString(16).padStart(6, '0')}`;
+function buildPointsHud() {
+  const box = $('pts'), tg = $('ptTags'); box.textContent = ''; tg.textContent = ''; ptEls = []; ptTagEls = []; _ptKey = '';
+  for (const p of CQ_POINTS) {
+    const el = document.createElement('div'); el.className = 'pt'; el.innerHTML = `${p.id}<div class="bar"><i></i></div>`; box.appendChild(el); ptEls.push(el);
+    const t = document.createElement('div'); t.innerHTML = `${p.id}<small></small>`; tg.appendChild(t); ptTagEls.push(t);
+  }
+  box.classList.add('show'); tg.classList.add('show');
+}
+function updatePointsHud(cq) {
+  if (!ptEls.length) return;
+  cqWorld.setPoints(cq.points, performance.now() / 1000);
+  const pp = battle.playerUnit.pos, key = cq.points.map((p) => `${Math.round(p.prog * 50)}${p.contested ? 'c' : ''}${p.owner}`).join('|');
+  cq.points.forEach((p, i) => {   // fichas: a barra enche do centro para o lado de quem domina
+    const el = ptEls[i];
+    const inside = battle.playerUnit.alive && Math.hypot(p.x - pp.x, p.z - pp.z) < p.r;
+    el.classList.toggle('in', inside); el.classList.toggle('ct', p.contested);
+    if (key !== _ptKey) {
+      const bar = el.querySelector('i'), w = Math.abs(p.prog) * 50;
+      bar.style.background = hex(p.prog >= 0 ? CQ_COLORS.loyal : CQ_COLORS.chaos);
+      bar.style.left = p.prog >= 0 ? '50%' : `${50 - w}%`; bar.style.width = `${w}%`;
+      el.style.color = p.owner ? hex(CQ_COLORS[p.owner]) : '#d8cfc0';
+    }
+    // letra do ponto sobre o facho, com a distância
+    const t = ptTagEls[i]; _pv.set(p.x, 7, p.z).project(camera);
+    const on = _pv.z < 1 && Math.abs(_pv.x) < 1.1 && Math.abs(_pv.y) < 1.1;
+    t.style.display = on ? '' : 'none';
+    if (on) {
+      t.style.left = `${(_pv.x * 0.5 + 0.5) * 100}%`; t.style.top = `${(-_pv.y * 0.5 + 0.5) * 100}%`;
+      t.style.color = p.owner ? hex(CQ_COLORS[p.owner]) : '#fff';
+      t.lastChild.textContent = `${Math.round(Math.hypot(p.x - camera.position.x, p.z - camera.position.z))} m`;
+    }
+  });
+  _ptKey = key;
+}
+function pointToast(e) {
+  const el = $('toast'), mine = e.team === teamOf();
+  el.textContent = e.type === 'capture' ? `${e.point.name} ${mine ? 'captured' : 'lost to the enemy'}` : `${e.point.name} ${mine ? 'lost' : 'neutralised'}`;
+  el.style.color = e.type === 'capture' ? hex(CQ_COLORS[e.team]) : '#d8cfc0';
+  el.classList.remove('go'); void el.offsetWidth; el.classList.add('go');
+}
+// ---- mapa tático (M): você, aliados, pontos de controle e inimigos avistados ----
+function mapSet(on) { $('map').classList.toggle('show', on); }
+// Conquista: ao morrer o mapa abre sozinho; passados 3 s o jogador escolhe um local liberado (a base ou um ponto seu sem inimigo perto) e reaparece nele
+let deploySel = null, deployDeath = null, deployOpened = false;
+const deploying = () => !!battle.conquest && battle.playerDead && state === 'play';
+function beginDeploy(by) {
+  deploySel = null; deployDeath = { x: battle.playerUnit.pos.x, z: battle.playerUnit.pos.z };
+  $('deployBy').textContent = ''; if (by) $('deployBy').appendChild(killerLine(by));   // o mesmo aviso do feed, que o mapa cobriria
+  deployOpened = false;   // o mapa só abre depois de CQ_VIEW s: antes disso se vê o jogador caído
+}
+function doDeploy() {
+  if (!deploying() || battle.playerUnit.deadT > 0 || !deploySel) return;
+  if (battle.deploy(deploySel)) { canvas.requestPointerLock(); mapSet(false); $('map').classList.remove('dep'); }   // o clique conta como gesto: o mouse volta a ser capturado
+}
+$('deployBtn').addEventListener('click', doDeploy);
+$('mapCv').addEventListener('click', (e) => {
+  if (!deploying() || battle.playerUnit.deadT > CQ_WAIT) return;
+  const o = pickOption($('mapCv'), world, battle.spawnOptions(battle.playerTeam), e.clientX, e.clientY);
+  if (o && o.ok) deploySel = o.id;
+});
+window.addEventListener('keydown', (e) => { if (e.code === 'Enter' && !e.repeat) doDeploy(); });
+function updateMap() {
+  if (state !== 'play') { mapSet(false); $('map').classList.remove('dep'); return; }
+  const dep = deploying() && battle.playerUnit.deadT <= CQ_WAIT;   // caído: primeiro se vê o corpo; o mapa entra quando restam CQ_WAIT s
+  if (deploying() && !dep) { mapSet(false); $('map').classList.remove('dep'); return; }
+  if (dep && !deployOpened) { deployOpened = true; if (document.pointerLockElement) document.exitPointerLock(); wheelSet(false); }
+  $('map').classList.toggle('dep', dep);
+  if (dep) mapSet(true);
+  if (!$('map').classList.contains('show')) return;
+  let deploy = null;
+  if (dep) {
+    const options = battle.spawnOptions(battle.playerTeam), cur = options.find((o) => o.id === deploySel);
+    if (!cur || !cur.ok) {   // padrão: o ponto liberado mais perto de onde caiu; sem nenhum, a base
+      const ok = options.filter((o) => o.ok && o.id !== 'BASE').sort((a, b) => Math.hypot(a.x - deployDeath.x, a.z - deployDeath.z) - Math.hypot(b.x - deployDeath.x, b.z - deployDeath.z));
+      deploySel = (ok[0] || options[0]).id;
+    }
+    deploy = { options, selected: deploySel, death: deployDeath };
+    const wait = battle.playerUnit.deadT, btn = $('deployBtn'), sel = options.find((o) => o.id === deploySel);
+    btn.disabled = wait > 0; btn.textContent = wait > 0 ? `Deploy in ${Math.ceil(wait)}…` : `Deploy at ${sel.name}`;
+    $('mapCap').innerHTML = '<b>Click</b> a green zone to choose · <b>Enter</b> deploy · red = enemies inside or close';
+  } else $('mapCap').innerHTML = '<b>M</b> close · <b>you</b> arrow · <b>allies</b> dots · <b>enemies</b> only while spotted';
+  drawMap($('mapCv'), { world, points: battle.conquest ? battle.conquest.points : null, battle, yaw: cam.yaw, deploy });
+}
 let _sc = '';
 function updateScoreHud() {
   if (state === 'menu') return;
-  const a = battle.score.loyal, b = battle.score.chaos, hp = Math.max(0, Math.round(battle.playerUnit.hp));
+  const cq = battle.conquest;
+  if (cq) updatePointsHud(cq);
+  const a = cq ? cq.tickets.loyal : battle.score.loyal, b = cq ? cq.tickets.chaos : battle.score.chaos, hp = Math.max(0, Math.round(battle.playerUnit.hp));
   const key = `${a}|${b}|${hp}|${Math.floor(battle.time)}`;
   if (key === _sc) return; _sc = key;
   $('scA').textContent = a; $('scB').textContent = b; $('scTime').textContent = fmtTime(battle.time);
-  $('barA').style.width = `${Math.min(100, a / GOAL * 100)}%`; $('barB').style.width = `${Math.min(100, b / GOAL * 100)}%`;
+  const full = cq ? CQ.TICKETS : GOAL;   // Conquista: a barra é o que resta de bilhetes; mata-mata: o que falta para a meta
+  $('barA').style.width = `${Math.min(100, a / full * 100)}%`; $('barB').style.width = `${Math.min(100, b / full * 100)}%`;
   $('hpFill').style.width = `${hp}%`; $('hpN').textContent = hp;
   $('hp').classList.toggle('low', hp <= 35);
 }
@@ -453,7 +592,7 @@ if (import.meta.env.DEV) window.__w40k = { net, remotes, battle, player, camera,
 const urlRoom = (new URLSearchParams(location.search).get('room') || '').toUpperCase().slice(0, 5);   // link de convite: ?room=CODIGO
 let roomOffered = false;
 $('lbCode').value = urlRoom;
-function lobbyShow(on) { $('lobby').classList.toggle('show', on); $('mpBtn').style.display = on ? 'none' : ''; $('loadoutBtn').style.display = on ? 'none' : ''; }
+function lobbyShow(on) { $('lobby').classList.toggle('show', on); $('mpBtn').style.display = on || gameMode === 'conquest' ? 'none' : ''; $('loadoutBtn').style.display = on ? 'none' : ''; $('modeBtn').style.display = on ? 'none' : ''; }   // Conquista ainda é só single player: sem botão de multiplayer
 $('loadoutBtn').addEventListener('click', () => { if (state === 'menu') location.href = './loadout.html'; });   // escolha da arma principal (src/loadout_page.js)
 function lobbyRender() {
   const on = net.connected;
@@ -514,6 +653,8 @@ $('lbCopy').addEventListener('click', async () => { try { await navigator.clipbo
 $('lbReady').addEventListener('click', () => { const me = net.me(); if (me) net.send({ t: 'set', ready: !me.ready }); });
 $('lbStart').addEventListener('click', () => net.send({ t: net.lobby.phase === 'play' ? 'join_match' : 'start' }));
 $('lbClose').addEventListener('click', () => { net.close(); remotes.clear(); mp = false; lobbyShow(false); lobbyRender(); });
+
+setMode(gameMode);   // texto do botão de modo e visibilidade do botão de multiplayer
 
 // ---------- Loop ----------
 await Promise.all([loadPainter(), loadWeaponAssets(), loadMarines(Object.values(CHAPTERS).map((c) => c.model))]);
@@ -587,6 +728,7 @@ function frame() {
   }
   wfx.update(dt);
   updateScoreHud();
+  updateMap();
   tags.update(dt, camera, battle, state === 'play');
   world.update(t, camera);
   if (state === 'play' && reloadT > 0) { reloadT -= dt; if (reloadT <= 0) { reloadT = 0; ammo = MAG; } }

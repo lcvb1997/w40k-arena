@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { createMarine } from './marine.js';
 import { CHAPTERS } from './chapters.js';
 import { playShotAt } from './audio.js';
+import { Conquest } from './conquest.js';
 
 // Batalha de teste de escala: 15 Space Marines (Imperium) x 15 Marines do Chaos controlados por IA, mais o jogador no time que escolheu.
 // Cada abate vale 1 ponto para o time; quem chegar a GOAL primeiro vence. Bots caídos reaparecem na zona do próprio time.
@@ -19,11 +20,15 @@ const ZONES = {             // onde cada time nasce / reaparece (a zona do Imper
   loyal: { x0: -12, x1: 9, z0: 13, z1: 24 },
   chaos: { x0: -12, x1: 12, z0: -25, z1: -14 },
 };
-const SPAWNS = {};            // grade de pontos de spawn por time, a cada 3 m dentro da zona (margem de 1 m)
-for (const [t, z] of Object.entries(ZONES)) {
-  SPAWNS[t] = [];
-  for (let x = z.x0 + 1; x <= z.x1 - 1; x += 3) for (let zz = z.z0 + 1; zz <= z.z1 - 1; zz += 3) SPAWNS[t].push({ x, z: zz });
-}
+const gridSpawns = (zones) => {   // grade de pontos de spawn por time, a cada 3 m dentro da zona (margem de 1 m)
+  const out = {};
+  for (const [t, z] of Object.entries(zones)) {
+    out[t] = [];
+    for (let x = z.x0 + 1; x <= z.x1 - 1; x += 3) for (let zz = z.z0 + 1; zz <= z.z1 - 1; zz += 3) out[t].push({ x, z: zz });
+  }
+  return out;
+};
+const SPAWNS = gridSpawns(ZONES);
 export const TEAM_NAME = { loyal: 'Imperium', chaos: 'Chaos' };
 const ASSIST_WINDOW = 10;   // s: dano ao abatido dentro dessa janela conta como assistência
 // nomes de usuário dos outros jogadores (bots)
@@ -78,6 +83,10 @@ function pushOut(world, p, r) {
 // MAG balas -> recarrega protegido atrás de cobertura -> se a vida cai, recua para cobertura e se recupera.
 // Os aliados do jogador o acompanham em formação e só se afastam dele até um limite; os inimigos avançam contornando pelos flancos.
 const MAG = 30, RELOAD = 2.4;   // mesmo pente e tempo de recarga do jogador
+export const CQ_VIEW = 1.5;   // s mostrando o jogador caído, antes de o mapa de reaparecimento abrir (Conquista)
+export const CQ_WAIT = 3;     // s com o mapa aberto antes de poder reaparecer
+const SPAWN_NEAR = 18;       // m: inimigo vivo a menos de (raio do ponto + isto) torna o ponto inseguro para reaparecer
+const SPOT_RANGE = 55;         // m: até onde um aliado avista um inimigo para o mapa
 const VIEW = 50;                // alcance de visão
 const BULLET_SPEED = 95;        // = SPEED de projectiles.js (usado para mirar à frente de quem se move)
 
@@ -118,6 +127,7 @@ class Bot {
     this.ammo = MAG; this.reloadT = 0;
     this.recovering = false; this.cover = null; this.coverT = 0;
     this.strafe = Math.random() < 0.5 ? 1 : -1; this.strafeT = 1 + Math.random() * 2;
+    this.goal = null; this.goalT = 0;   // Conquista: ponto que o bot vai tomar/defender
     this.facing = Math.random() * 6.28; this.stuckT = 0; this.avoidT = 0; this.avoidDir = Math.random() < 0.5 ? 1 : -1;
     this.acc = 0; this.eye = new THREE.Vector3(); this.aim = new THREE.Vector3(); this._to = new THREE.Vector3(); this._e2 = new THREE.Vector3();
     battle.scene.add(this.marine.root, this.marine.shadow);
@@ -128,7 +138,7 @@ class Bot {
   respawn() {
     if (this.home) this.pos.copy(this.home); else this.battle.place(this, this.team);
     this.hp = HP; this.alive = true; this.target = null; this.threat = null; this.firing = false; this.stuckT = 0; this.hits.clear();
-    this.ammo = MAG; this.reloadT = 0; this.recovering = false; this.cover = null; this.react = 0; this.onT = 0; this.retargetT = 0;
+    this.ammo = MAG; this.reloadT = 0; this.recovering = false; this.cover = null; this.react = 0; this.onT = 0; this.retargetT = 0; this.goal = null;
     this.marine.revive();
   }
 
@@ -247,6 +257,13 @@ class Bot {
     // recuperação: com pouca vida, sai da linha de fogo e espera regenerar
     if (this.hp < 35) this.recovering = true; else if (this.hp >= 75) this.recovering = false;
     const needCover = !!t && this.los && d > 8 && (reloading || this.recovering);
+    // Conquista: escolhe o ponto-objetivo (reavalia a cada 5-10 s) e vê se já está dentro dele
+    let inGoal = false;
+    if (b.conquest) {
+      this.goalT -= dt;
+      if (!this.goal || this.goalT <= 0) { this.goal = b.conquest.goalFor(this.team, this.pos, this.idx + (this.team === 'chaos' ? 3 : 0)); this.goalT = 5 + Math.random() * 5; }
+      inGoal = Math.hypot(this.goal.x - this.pos.x, this.goal.z - this.pos.z) < this.goal.r * 0.7;
+    }
 
     if (needCover) {
       this.coverT -= dt;
@@ -257,12 +274,17 @@ class Bot {
       } else if (d < this.pref) { mx = -fx; mz = -fz; speed = 2.4; }   // sem cobertura à vista: ao menos se afasta
     } else if (this.recovering && !this.los && !reloading) {
       speed = 0;                                                   // escondido: espera a vida voltar
+    } else if (b.conquest && this.goal && !this.los) {               // sem inimigo à vista: vai para o ponto e toma um posto dentro dele
+      this.cover = null;
+      const a = this.idx * 2.4 + (this.team === 'chaos' ? 1 : 0), g = this.goal, rr = g.r * 0.45;
+      const tx = g.x + Math.cos(a) * rr - this.pos.x, tz = g.z + Math.sin(a) * rr - this.pos.z, td = Math.hypot(tx, tz);
+      if (td > 1.3) { mx = tx / td; mz = tz / td; speed = td > 14 ? 4.2 : 3.2; }
     } else if (t) {
       this.cover = null;
-      if (lead && !this.los && dl > 10) {                          // sem inimigo à vista: mantém a formação em volta do jogador
+      if (lead && !this.los && dl > 10 && !b.conquest) {                          // sem inimigo à vista: mantém a formação em volta do jogador
         const ang = this.idx * 2.1 + 0.8, sx = lead.pos.x + Math.cos(ang) * 5 - this.pos.x, sz = lead.pos.z + Math.sin(ang) * 5 - this.pos.z, sd = Math.hypot(sx, sz);
         if (sd > 1.2) { mx = sx / sd; mz = sz / sd; speed = dl > 16 ? 4.2 : 3.4; }
-      } else if (!this.los || d > this.pref + 7) {                 // avança (contornando pelo flanco quando está longe)
+      } else if (!this.los || (d > this.pref + 7 && !inGoal)) {    // avança (na Conquista, quem já está no ponto não sai atrás do inimigo) (contornando pelo flanco quando está longe)
         const fl = d > 18 ? this.flank * this.flankAmt * Math.min(1, (d - 18) / 20) : 0, c = Math.cos(fl), s = Math.sin(fl);
         mx = fx * c - fz * s; mz = fx * s + fz * c; speed = this.los ? 3.0 : 3.6;
       } else if (d < this.pref - 7) { mx = -fx; mz = -fz; speed = 2.2; }   // perto demais: recua
@@ -349,6 +371,10 @@ export class Battle {
   constructor(scene, world, projectiles, player, cb) {
     this.scene = scene; this.world = world; this.projectiles = projectiles; this.player = player; this.cb = cb;
     this.units = []; this.bots = [];
+    this.spotted = new Map();   // inimigo -> { x, z, t }: última posição vista por alguém do time do jogador (mapa, tecla M)
+    this.spotT = 0;
+    this.conquest = null;   // modo Conquista: Conquest (src/conquest.js) ou null no mata-mata
+    this.zones = ZONES; this.spawns = SPAWNS;
     this.stats = new Map();   // unidade -> {k, d, a} (abates, mortes, assistências) para o placar (Tab)
     this.nameOf = null;  // id -> nome na sala (multiplayer), para o aviso de quem te abateu mesmo sem o marine remoto na cena
     this.mpId = null;   // id deste jogador na sala (multiplayer): vida/abates/respawn vêm do host, não daqui
@@ -362,8 +388,8 @@ export class Battle {
 
   // Pontos de spawn fixos de cada time (grade na zona). Escolhe o ponto livre mais longe dos inimigos vivos
   // (e sem ninguém por perto), com sorteio entre os melhores para não nascer sempre no mesmo lugar.
-  place(unit, team) {
-    const pts = SPAWNS[team], enemies = this.units.filter((u) => u !== unit && u.alive && u.team !== team);
+  place(unit, team, baseOnly = false) {
+    const pts = baseOnly ? this.spawns[team] : this.spawnPoints(team), enemies = this.units.filter((u) => u !== unit && u.alive && u.team !== team);
     const cands = [], o = new THREE.Vector3(), d = new THREE.Vector3();
     for (const sp of pts) {
       if (!isFree(this.world, sp.x, sp.z, 0.8)) continue;
@@ -378,20 +404,66 @@ export class Battle {
         }
       }
       // penaliza forte ponto visto por inimigo ou com inimigo perto; o resto é distância ao inimigo mais próximo
-      cands.push({ sp, score: dmin - seen * 60 - (dmin < SPAWN_SAFE ? 100 : 0) + Math.random() * 4 });
+      cands.push({ sp, score: dmin - seen * 60 - (dmin < SPAWN_SAFE ? 100 : 0) + (sp.fwd ? 30 : 0) + Math.random() * 4 });
     }
-    if (!cands.length) { const z = ZONES[team]; unit.pos.set((z.x0 + z.x1) / 2, 0, (z.z0 + z.z1) / 2); return; }   // zona lotada: centro dela
+    if (!cands.length) { const z = this.zones[team]; unit.pos.set((z.x0 + z.x1) / 2, 0, (z.z0 + z.z1) / 2); return; }   // zona lotada: centro dela
     cands.sort((a, b) => b.score - a.score);
     const top = cands.slice(0, Math.min(3, cands.length)), c = top[Math.floor(Math.random() * top.length)].sp;
     unit.pos.set(c.x, 0, c.z);
     unit.protUntil = this.time + SPAWN_PROT;   // invulnerável por um instante ao nascer
   }
+  // locais onde o time pode reaparecer na Conquista: a base (sempre) e cada ponto que o time domina. Um ponto fica bloqueado (ok = false)
+  // se há inimigo vivo dentro dele ou perto da borda (raio + SPAWN_NEAR); `foes` = quantos inimigos estão nessa faixa
+  spawnOptions(team) {
+    const zone = this.zones[team], opts = [{ id: 'BASE', name: 'Base', x: (zone.x0 + zone.x1) / 2, z: (zone.z0 + zone.z1) / 2, ok: true, foes: 0 }];
+    if (!this.conquest) return opts;
+    const enemies = this.units.filter((u) => u.alive && u.team !== team);
+    for (const p of this.conquest.owned(team)) {
+      const foes = enemies.filter((e) => Math.hypot(e.pos.x - p.x, e.pos.z - p.z) < p.r + SPAWN_NEAR).length;
+      opts.push({ id: p.id, name: p.name, x: p.x, z: p.z, r: p.r, ok: foes === 0 && !p.contested, foes });
+    }
+    return opts;
+  }
+  // pontos de spawn do time: a grade da base e, na Conquista, um círculo em volta de cada ponto liberado
+  spawnPoints(team) {
+    const base = this.spawns[team];
+    if (!this.conquest) return base;
+    const extra = [];
+    for (const o of this.spawnOptions(team)) if (o.id !== 'BASE' && o.ok) extra.push(...this.ringSpots(o, 4.5, 8));
+    return extra.length ? base.concat(extra) : base;
+  }
+  ringSpots(o, d, n) {
+    const out = [];
+    for (let i = 0; i < n; i++) { const a = (i / n) * 6.283 + o.x; out.push({ x: o.x + Math.cos(a) * d, z: o.z + Math.sin(a) * d, fwd: true }); }
+    return out;
+  }
+  // jogador caído escolhe onde reaparecer (Conquista): só depois da espera e num local liberado
+  deploy(id) {
+    const p = this.playerUnit;
+    if (!this.conquest || p.alive || p.deadT > 0 || this.over) return false;
+    const o = this.spawnOptions(this.playerTeam).find((x) => x.id === id);
+    if (!o || !o.ok) return false;
+    if (o.id === 'BASE') this.place(p, this.playerTeam, true);
+    else {
+      const spots = this.ringSpots(o, 4.5, 8).concat(this.ringSpots(o, 7, 12)).filter((sp) => isFree(this.world, sp.x, sp.z, 0.8) && !this.units.some((u) => u !== p && u.alive && (u.pos.x - sp.x) ** 2 + (u.pos.z - sp.z) ** 2 < 2.5));
+      const sp = spots.length ? spots[Math.floor(Math.random() * spots.length)] : { x: o.x, z: o.z };
+      p.pos.set(sp.x, 0, sp.z); p.protUntil = this.time + SPAWN_PROT;
+    }
+    p.alive = true; p.hp = HP; p.deadT = 0; this.player.vel.set(0, 0, 0); this.player.grounded = true;
+    if (this.cb.onPlayerRespawn) this.cb.onPlayerRespawn();
+    return true;
+  }
   // direção do olhar ao nascer: o Imperium nasce ao sul olhando o norte, o Chaos o contrário
   get spawnYaw() { return this.playerTeam === 'chaos' ? Math.PI : 0; }
 
   // withBots: false no multiplayer (os outros times são jogadores reais). target: { x, z, model, name } = alvo de treino, um soldado PARADO (não pensa, não anda, não atira) virado para o jogador
-  start(playerTeam, playerName = 'Player', withBots = true, target = null) {
-    this.dispose();
+  start(playerTeam, playerName = 'Player', withBots = true, target = null, mode = null) {
+    this.dispose(); this.spotted.clear();
+    // mode = { world, points, botsPerSide }: Conquista (o mapa novo, os pontos e os bots por lado); null = mata-mata no mapa da cidade
+    this.conquest = mode ? new Conquest(mode.points) : null;
+    if (mode) { this.zones = mode.world.zones; this.spawns = gridSpawns(mode.world.zones); }
+    else { this.zones = ZONES; this.spawns = SPAWNS; }
+    const perSide = mode?.botsPerSide ?? BOTS_PER_SIDE;
     this.playerTeam = playerTeam;
     this.playerUnit.name = playerName;
     const names = NAME_POOL.filter((n) => n.toLowerCase() !== playerName.toLowerCase());
@@ -405,7 +477,7 @@ export class Battle {
     this.placePlayer();
     for (const team of ['loyal', 'chaos']) {
       const models = Object.values(CHAPTERS).filter((c) => c.side === (team === 'loyal' ? 'loyalist' : 'chaos')).map((c) => c.model);
-      const n = withBots ? BOTS_PER_SIDE - (team === playerTeam ? 1 : 0) : 0;
+      const n = withBots ? perSide - (team === playerTeam ? 1 : 0) : 0;
       for (let i = 0; i < n; i++) {
         const bot = new Bot(this, team, models[i % models.length], names[ni++ % names.length], i);
         this.place(bot, team);
@@ -439,7 +511,7 @@ export class Battle {
 
   addKill(team, killer, victim) {
     if (this.over) return;
-    this.score[team]++;
+    if (!this.conquest) this.score[team]++;
     const p = this.playerUnit;
     this.stat(victim).d++;
     if (killer && killer !== victim) this.stat(killer).k++;
@@ -449,7 +521,10 @@ export class Battle {
       else if (victim.hits.has(p) && this.time - victim.hits.get(p) <= ASSIST_WINDOW && this.cb.onPlayerAssist) this.cb.onPlayerAssist(victim.name);
     }
     if (victim === p) p.hits.clear();   // (os bots limpam ao renascer)
-    if (this.score[team] >= GOAL) { this.over = true; this.winner = team; if (this.cb.onEnd) this.cb.onEnd(team, this.time); }
+    if (this.conquest) {   // Conquista: o abate custa um bilhete ao time da vítima
+      const w = this.conquest.lose(victim.team, 1);
+      if (w) { this.over = true; this.winner = w; if (this.cb.onEnd) this.cb.onEnd(w, this.time); }
+    } else if (this.score[team] >= GOAL) { this.over = true; this.winner = team; if (this.cb.onEnd) this.cb.onEnd(team, this.time); }
   }
 
   hitPlayer(n, byTeam, owner) {
@@ -458,7 +533,7 @@ export class Battle {
     p.hp -= n; p.lastHit = this.time;
     if (owner) p.hits.set(owner, this.time);
     if (this.cb.onPlayerHit) this.cb.onPlayerHit();
-    if (p.hp <= 0) { p.alive = false; p.deadT = RESPAWN; this.addKill(byTeam, owner, p); if (this.cb.onPlayerDown) this.cb.onPlayerDown(owner ? owner.name : ''); }
+    if (p.hp <= 0) { p.alive = false; p.deadT = this.conquest ? CQ_VIEW + CQ_WAIT : RESPAWN; this.addKill(byTeam, owner, p); if (this.cb.onPlayerDown) this.cb.onPlayerDown(owner ? owner.name : ''); }
   }
 
   get playerDead() { return !this.playerUnit.alive; }
@@ -505,7 +580,7 @@ export class Battle {
     const p = this.playerUnit;
     if (!p.alive) {
       if (this.mpId == null) p.deadT -= dt;   // multiplayer: espera a mensagem de respawn do host
-      if (p.deadT <= 0) { p.alive = true; p.hp = HP; this.placePlayer(); if (this.cb.onPlayerRespawn) this.cb.onPlayerRespawn(); }
+      if (p.deadT <= 0 && !this.conquest) { p.alive = true; p.hp = HP; this.placePlayer(); if (this.cb.onPlayerRespawn) this.cb.onPlayerRespawn(); }
     } else if (p.hp < HP && this.time - p.lastHit > 4) p.hp = Math.min(HP, p.hp + 12 * dt);   // regenera depois de 4 s sem levar tiro
     for (const u of this.units) {   // velocidade de cada unidade (suavizada): os bots miram à frente de quem se move
       if (!u._pp) { u._pp = new THREE.Vector3().copy(u.pos); u.v = new THREE.Vector3(); }
@@ -514,6 +589,28 @@ export class Battle {
       else { u.v.x += (vx - u.v.x) * 0.3; u.v.z += (vz - u.v.z) * 0.3; }
       u._pp.copy(u.pos);
     }
+    if (this.conquest) {
+      const ev = this.conquest.update(dt, this.units);
+      for (const e of ev) if (this.cb.onPoint) this.cb.onPoint(e);
+      if (this.conquest.winner && !this.over) { this.over = true; this.winner = this.conquest.winner; if (this.cb.onEnd) this.cb.onEnd(this.winner, this.time); }
+    }
+    this.spotT -= dt; if (this.spotT <= 0) { this.spotT = 0.25; this.updateSpotting(); }
     for (const b of this.bots) b.update(dt, this.camPos);
+  }
+
+  // inimigos avistados: vivo, a menos de SPOT_RANGE de algum aliado vivo (o jogador incluído) e com linha de visão livre
+  updateSpotting() {
+    const team = this.playerTeam, o = new THREE.Vector3(), d = new THREE.Vector3();
+    const allies = this.units.filter((u) => u.alive && u.team === team);
+    for (const e of this.units) {
+      if (!e.alive || e.team === team) continue;
+      for (const a of allies) {
+        const dx = e.pos.x - a.pos.x, dz = e.pos.z - a.pos.z, dist = Math.hypot(dx, dz);
+        if (dist > SPOT_RANGE) continue;
+        o.set(a.pos.x, 1.5, a.pos.z); d.set(dx, 1.2 - 1.5, dz);
+        const len = d.length(); if (this.world.raycast(o, d.divideScalar(len), len - 0.5)) continue;
+        this.spotted.set(e, { x: e.pos.x, z: e.pos.z, t: this.time }); break;
+      }
+    }
   }
 }

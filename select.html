@@ -144,6 +144,35 @@
 
   #menu .corner.bl { right:auto; left:2vw; top:auto; bottom:5vh; }
   #menu .corner.tl { right:auto; left:2vw; }
+  #menu .corner.tl3 { right:auto; left:2vw; top:calc(3vh + 100px); }
+  #menu .corner.tl3.cq { background:var(--gold); color:#0a0708; border-color:#5a4710; }
+  #pts { position:fixed; top:74px; left:50%; transform:translateX(-50%); display:none; gap:8px; z-index:4; pointer-events:none; text-shadow:0 1px 0 #000; }
+  #pts.show { display:flex; }
+  #pts .pt { width:46px; text-align:center; font-size:15px; color:#d8cfc0; background:#000a; border:1px solid #000; padding:3px 0 0; letter-spacing:.05em; }
+  #pts .pt .bar { height:4px; background:#222; margin-top:3px; position:relative; }
+  #pts .pt .bar i { position:absolute; top:0; bottom:0; }
+  #pts .pt.in { outline:2px solid #f1d27a; } #pts .pt.ct { animation:ptBlink .5s infinite alternate; }
+  @keyframes ptBlink { to { background:#5a1010aa; } }
+  #ptTags { position:fixed; inset:0; z-index:3; pointer-events:none; overflow:hidden; display:none; }
+  #ptTags.show { display:block; }
+  #ptTags div { position:absolute; transform:translate(-50%,-50%); text-align:center; font-size:20px; color:#fff; text-shadow:0 0 6px #000, 0 2px 0 #000; }
+  #ptTags small { display:block; font-size:10px; letter-spacing:.15em; opacity:.8; }
+  #map { position:fixed; inset:0; z-index:6; display:none; background:#000b; align-items:center; justify-content:center; flex-direction:column; pointer-events:none; }
+  #map.show { display:flex; }
+  #map canvas { position:relative; inset:auto; width:min(86vh,90vw); height:min(86vh,90vw); border:2px solid #6b5420; box-shadow:0 0 0 2px #000, 0 0 40px #000; image-rendering:auto; }
+  #map.dep { pointer-events:auto; }
+  #map .cap { position:absolute; left:0; right:0; bottom:2vh; text-align:center; margin:0; font-size:11px; letter-spacing:.2em; text-transform:uppercase; color:#8d8678; text-shadow:0 1px 0 #000; }
+  /* painel de reaparecimento: canto inferior direito, ao lado do mapa (que é um quadrado centralizado de lado min(86vh,90vw)) */
+  #deploy { position:absolute; left:calc(50% + min(43vh,45vw) + 18px); bottom:calc(50% - min(43vh,45vw)); width:min(300px, calc(50vw - min(43vh,45vw) - 30px)); text-align:left; display:none; text-shadow:0 1px 0 #000; }
+  #map.dep #deploy { display:block; }
+  #deploy .t { font-size:22px; letter-spacing:.25em; text-transform:uppercase; color:#e0604f; }
+  #deploy .by { font-size:16px; line-height:1.5; letter-spacing:.2em; text-transform:uppercase; color:#8d8678; margin:2px 0 8px; }
+  #deploy button { padding:10px 18px; font-size:13px; width:100%; margin:0; }
+  #deploy button:disabled { opacity:.45; cursor:default; }
+  #map .cap b { color:#d8cfc0; font-weight:normal; }
+  #toast { position:fixed; left:50%; top:22%; transform:translateX(-50%); z-index:5; pointer-events:none; text-transform:uppercase; letter-spacing:.25em; font-size:20px; text-shadow:0 2px 0 #000, 0 0 10px #000; opacity:0; }
+  #toast.go { animation:toastGo 2.6s ease-out; }
+  @keyframes toastGo { 0% { opacity:0; transform:translateX(-50%) translateY(-8px); } 8% { opacity:1; transform:translateX(-50%); } 75% { opacity:1; } 100% { opacity:0; } }
   #menu .corner.tl2 { right:auto; left:2vw; top:calc(3vh + 50px); }
   #lobby { display:none; position:absolute; left:2vw; top:calc(3vh + 52px); width:min(330px,42vw); padding:14px 16px; background:rgba(14,10,8,.88);
     border:1px solid #5a4710; text-shadow:none; pointer-events:auto; }
@@ -191,6 +220,9 @@
   #feed .it.kill { font-size:22px; color:#f1d27a; } #feed .it.kill b { color:#ff6a5a; font-weight:normal; }
   #feed .it.assist { font-size:14px; color:#9fc0e8; } #feed .it.assist b { color:#d8cfc0; font-weight:normal; }
   #feed .it .emblem { height:1.3em; width:auto; vertical-align:middle; margin-right:.6em; filter:drop-shadow(0 1px 0 #000) drop-shadow(0 0 4px #000); }
+  #feed .it.death, #deploy .by .death { font-size:22px; color:#d8cfc0; } #feed .it.death b, #deploy .by b { color:#ff6a5a; font-weight:normal; }
+  #feed .it.death small, #deploy .by small { margin:0 0 0 .7em; font-size:.6em; opacity:.8; letter-spacing:.2em; text-transform:uppercase; }
+  #deploy .by .emblem { height:1.3em; width:auto; vertical-align:middle; margin-right:.6em; filter:drop-shadow(0 1px 0 #000); }
   #feed .it small { opacity:.7; font-size:.6em; margin-right:.7em; }
   @keyframes feedIn { from { transform:scale(1.5); opacity:0; } to { transform:scale(1); opacity:1; } }
   @keyframes feedOut { to { opacity:0; transform:translateY(-8px); } }
@@ -218,6 +250,7 @@
   <button id="nameBtn" class="corner bl">—</button>
   <button id="mpBtn" class="corner tl">Multiplayer</button>
   <button id="loadoutBtn" class="corner tl2">Loadout</button>
+  <button id="modeBtn" class="corner tl3">Mode: Deathmatch</button>
   <!-- Army Painter em pausa: <button id="painterBtn" class="corner tl2">Army Painter</button> (página: painter.html) -->
   <div id="lobby">
     <h2>Multiplayer</h2>
@@ -252,6 +285,9 @@
   <div class="mid"><span id="scTime">0:00</span><span id="scGoal" hidden>50</span></div>
   <div class="team b"><div class="n" id="scB">0</div><small id="scLabelB">Chaos</small><div class="bar"><i id="barB"></i></div></div>
 </div></div>
+<div id="map"><canvas id="mapCv" width="1000" height="1000"></canvas><div id="deploy"><div class="t">You fell</div><div class="by" id="deployBy"></div><button id="deployBtn" disabled>Deploy</button></div>
+<div class="cap" id="mapCap"><b>M</b> close · <b>you</b> arrow · <b>allies</b> dots · <b>enemies</b> only while spotted</div></div>
+<div id="pts"></div><div id="ptTags"></div><div id="toast"></div>
 <div id="hp"><div class="t"><b id="hpN">100</b></div><div class="bar"><i id="hpFill"></i></div></div>
 <div id="dead">You fell<small id="deadBy"></small><small>respawning…</small></div>
 <div id="result" class="overlay"><h1 id="resTitle">Victory</h1><div class="sub" id="resSub"></div>
