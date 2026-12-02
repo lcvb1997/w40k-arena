@@ -1207,5 +1207,69 @@
     ]
    }
   }
+ },
+ "sm_stormbolter": {
+  "family": "sm",
+  "bbox": [
+   [
+    0.362,
+    0.819,
+    0.223
+   ],
+   [
+    0.844,
+    1.49,
+    1.111
+   ]
+  ],
+  "markers": {
+   "marker_storm_bolter_muzzle_1": [
+    0.551,
+    1.2881,
+    1.0706
+   ],
+   "marker_storm_bolter_muzzle_2": [
+    0.7069,
+    1.287,
+    1.0612
+   ]
+  },
+  "axis": [
+   0.0425,
+   -0.0248,
+   0.9988
+  ]
+ },
+ "chaos_stormbolter": {
+  "family": "chaos",
+  "bbox": [
+   [
+    0.361,
+    0.783,
+    0.274
+   ],
+   [
+    0.852,
+    1.432,
+    1.603
+   ]
+  ],
+  "markers": {
+   "marker_storm_bolter_muzzle_1": [
+    0.6247,
+    1.2634,
+    1.1124
+   ],
+   "marker_storm_bolter_muzzle_2": [
+    0.454,
+    1.2427,
+    1.1134
+   ]
+  },
+  "axis": [
+   -0.025,
+   -0.0222,
+   0.9994
+  ]
  }
 }

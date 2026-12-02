@@ -105,9 +105,9 @@ export async function loadWeaponAssets() {
 // pistola bolter (tools/dow/bake_pistol.py a partir dos clipes de pistola do kit Chaos do UA: idle_fire_01_pistol / idle_tracking_01_pistol / move_01_pistol), serve aos dois lados.
 // Uma mão só: a esquerda fica livre (e, no kit, segura a chainsword); na recarga ela vai ao pente, na base da empunhadura (PISTOL_MAG, referencial da arma como em reload.js; ajustável).
 const PISTOL_MAG = [0.04, -0.13, -0.07];
-const WEAPON_ANIM = { boltpistol: { fire: 'pistol_fire', idle: 'pistol_idle', run: 'pistol_run', pad: 0 }, meltagun: { fire: 'flamer_fire', pad: 0 }, multimelta: { fire: 'heavy_fire', idle: 'heavy_idle', run: 'heavy_run', pad: 0 } };
+const WEAPON_ANIM = { boltpistol: { fire: 'pistol_fire', idle: 'pis_idle_1', run: 'pis_run_1', pad: 0 }, meltagun: { fire: 'flamer_fire', pad: 0 }, multimelta: { fire: 'heavy_fire', idle: 'heavy_idle', run: 'heavy_run', pad: 0 } };
 // boca do cano (markers do DoW; a multi-melta tem dois canos: usa o ponto médio) no referencial da família
-const MUZZLE_MARKERS = { boltpistol: ['marker_marine_boltpistol_barrel'], meltagun: ['marker_melta_gun_muzzle'], multimelta: ['marker_melta_barrel_1', 'marker_melta_barrel_2'] };
+const MUZZLE_MARKERS = { stormbolter: ['marker_storm_bolter_muzzle_1', 'marker_storm_bolter_muzzle_2'], boltpistol: ['marker_marine_boltpistol_barrel'], meltagun: ['marker_melta_gun_muzzle'], multimelta: ['marker_melta_barrel_1', 'marker_melta_barrel_2'] };
 
 // Materiais estilo PS1 mantendo a textura pintada (filtro Nearest) e a cor.
 function psxify(root, tint, painted = null) {
@@ -141,7 +141,7 @@ function getFlashTex() {
   return flashTex;
 }
 
-const _a = new THREE.Quaternion(), _b = new THREE.Quaternion(), _c = new THREE.Quaternion(), _pw = new THREE.Quaternion(), _v3b = new THREE.Vector3();
+const _a = new THREE.Quaternion(), _b = new THREE.Quaternion(), _c = new THREE.Quaternion(), _pw = new THREE.Quaternion(), _v3b = new THREE.Vector3(), _o = new THREE.Quaternion();
 const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _qi = new THREE.Quaternion(), _qt = new THREE.Quaternion();
 const UP_LOCAL = new THREE.Vector3(0.085, -0.518, -0.851); // tools/dow/probe_gunframe.mjs
 const _gx = new THREE.Vector3(), _gy = new THREE.Vector3(), _gz = new THREE.Vector3();
@@ -158,8 +158,8 @@ const LEG_TWIST = 1;
 const TWIST = { bip01_pelvis: 1, bip01_spine: 0.6, bip01_spine1: 0.3 };
 const TWIST_LEG = /^bip01_[lr]_(thigh|calf|foot|toe0)$/;
 const PAD = /^space_marine_shoulder_pad/;
-const _chest = new THREE.Quaternion(), _v3 = new THREE.Vector3();
-const PAD_OUT = 0.09, PAD_UP = 0.07, PAD_BACK = 0.08, PAD_SCALE = 0.18; // m: quanto a ombreira sai do ombro na pose de tiro
+const _chest = new THREE.Quaternion(), _v3 = new THREE.Vector3(), _v4 = new THREE.Vector3();
+const PAD_R_RAISE = 0.07, PAD_OUT = 0.09, PAD_UP = 0.07, PAD_BACK = 0.08, PAD_SCALE = 0.18; // m: quanto a ombreira sai do ombro na pose de tiro
 const _yaw = new THREE.Quaternion(), _up = new THREE.Vector3(0, 1, 0), _ax = new THREE.Vector3(1, 0, 0);
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 // Mira por IK simples: o erro entre a direção do cano e a direção do crosshair vira uma rotação (no espaço do modelo)
@@ -178,6 +178,18 @@ function sampleBone(clip, bone, phase, out) {
   const i = Math.min(Math.floor(f), n - 2), u = f - i;
   out.copy(arr[i]).slerp(arr[i + 1], u);
   return true;
+}
+// Espelho esquerda<->direita de um clipe (kit espada + pistola nos marines do Caos: pistola na mão ESQUERDA, chainsword na direita).
+// Os deltas são rotações no espaço do modelo, cujo eixo lateral é X: refletir pelo plano X=0 troca (x,y,z,w) por (x,-y,-z,w) e os ossos L<->R trocam de lugar.
+const mirName = (n) => n.replace(/(^|_)([lr])(_|$)/g, (m, a, l, b) => a + (l === 'l' ? 'r' : 'l') + b);
+const _mirrored = new Map();
+function mirrorClip(name) {
+  if (_mirrored.has(name)) return _mirrored.get(name);
+  const c = clips[name]; if (!c) return null;
+  const bones = {};
+  for (const [n, arr] of Object.entries(c.bones)) bones[mirName(n)] = arr.map((q) => new THREE.Quaternion(q.x, -q.y, -q.z, q.w));
+  const m = { ...c, bones, root: c.root.map((v) => new THREE.Vector3(-v.x, v.y, v.z)) };
+  _mirrored.set(name, m); return m;
 }
 function sampleRoot(clip, phase, out) {
   const n = clip.frames, f = Math.min(Math.max(phase, 0), 1) * (n - 1);
@@ -406,11 +418,26 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
     const ps = wp(armU.bone), pe = wp(armF.bone), ph = wp(armH.bone);
     rl.r1.copy(pe).sub(ps); rl.r2.copy(ph).sub(pe); rl.L1 = rl.r1.length(); rl.L2 = rl.r2.length();
   }
+  // braço da pistola: na recarga do kit ele desce até a coxa do mesmo lado por IK (o outro fica livre, com a espada). Leais: direito; Caos (espelhado): esquerdo.
+  const mkPisArm = (sd) => {
+    const u = byName(`bip01_${sd}_upperarm`), f = byName(`bip01_${sd}_forearm`), h = byName(`bip01_${sd}_hand`), thigh = byName(`bip01_${sd}_thigh`), calf = byName(`bip01_${sd}_calf`);
+    const sgn = sd === 'r' ? 1 : -1, A = { u, f, arm: [], fore: [], pad: byName(`space_marine_shoulder_pad_${sd}`), hint: new THREE.Vector3(0.25 * sgn, -0.6, -0.75), r1: new THREE.Vector3(), r2: new THREE.Vector3(), L1: 1, L2: 1, T0: new THREE.Vector3(), ok: false };
+    if (!(u && f && h && thigh)) return A;
+    for (const e of rig) { if (PAD.test(e.name)) continue; if (under(e, u)) A.arm.push(e); if (under(e, f)) A.fore.push(e); }
+    A.ok = A.arm.length > 0;
+    const ps = wp(u.bone), pe = wp(f.bone), ph = wp(h.bone);
+    A.r1.copy(pe).sub(ps); A.r2.copy(ph).sub(pe); A.L1 = A.r1.length(); A.L2 = A.r2.length();
+    const hip = wp(thigh.bone), knee = calf ? wp(calf.bone) : hip.clone().add(new THREE.Vector3(0, -0.45, 0));   // o osso da coxa nasce no QUADRIL: o alvo é o meio da coxa, pela lateral externa
+    A.T0.copy(hip).lerp(knee, 0.5).sub(ps).add(new THREE.Vector3(0.2 * sgn, 0, 0.02));
+    return A;
+  };
+  const pisArmR = mkPisArm('r'), pisArmL = mkPisArm('l');
   const feet = ['bip01_l_foot', 'bip01_r_foot'].map((n) => ({ bone: model.getObjectByName(n), lo: 9, hi: -9, down: false })).filter((f) => f.bone);
   const _fp = new THREE.Vector3();
   // Ponta do cano = extremo do bolter mais longe da mão direita; o clarão é filho do osso da mão.
   let flash = null;
-  const handBone = model.getObjectByName('bip01_r_hand');
+  const handBoneR = model.getObjectByName('bip01_r_hand');
+  let handBone = handBoneR;   // mão que segura a arma de fogo em uso (a esquerda só com a pistola espelhada do Caos)
   let gunMesh = null;
   model.traverse((o) => { if (o.isSkinnedMesh && /bolter/i.test(o.name)) gunMesh = o; });
   if (handBone && gunMesh) {
@@ -453,9 +480,10 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
   }
   // Kit espada + pistola: na postura de tiro a chainsword fica na mão ESQUERDA (onde o DoW a segura: SWORD_REST sem espelho); ao sacá-la (2 / V) ela passa para a direita e a pistola some.
   const lHand = model.getObjectByName('bip01_l_hand');
-  let swordL = null;
+  let swordL = null, handRestL = null;
   if (lHand) {
     model.updateMatrixWorld(true);
+    handRestL = model.matrixWorld.clone().invert().multiply(lHand.matrixWorld);   // repouso da mão esquerda (espaço do modelo, antes do espelho)
     swordL = sword.clone(true); swordL.matrixAutoUpdate = false;
     swordL.matrix.copy(model.matrixWorld.clone().invert().multiply(lHand.matrixWorld)).invert().multiply(SWORD_REST);
     swordL.visible = false; lHand.add(swordL);
@@ -464,12 +492,20 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
   // (o bolter do .glb é pele 100% no osso 'bip01 r hand' no referencial de repouso: aqui a matriz é  repouso_da_mão^-1 * T,  T = ajuste do modelo em weapon_fit.json)
   const handRestInv = rHand ? model.matrixWorld.clone().invert().multiply(rHand.matrixWorld).invert() : null;   // medido em repouso, antes do espelho
   const flashHome = flash ? flash.position.clone() : null;                                                       // boca do bolter (espaço da mão)
-  let primary = 'bolter', primaryMesh = null, primaryKey = null, backMesh = null, tank = null, hose = null, gripVec = null, barrelAxis = null, held = 'bolter', kit = false, sideMesh = null, sideFlash = null, sideAxis = null, primFlash = null;   // barrelAxis: eixo do cano no espaço da mão (só a pistola; o bolter/melta usam mão->boca)
+  let primPose = null, shootW = 0;   // ajuste por animação (idle/run/aim/fire) da arma principal: { c: calib com .poses, M0, pts (bocas, ref. da família), axisFam }
+  let primAxis = null;   // eixo do cano da arma principal no espaço da mão (storm bolter): a mira alinha ELE ao crosshair, não a direção mão->boca (que cai ~12° abaixo do cano)
+  let twin = null, twinFlash = null;   // arma de dois canos (storm bolter): bocas A/B no espaço da mão + um clarão em cada; o tiro que causa dano sai da A, a B é só visual
+  let primary = 'bolter', primaryMesh = null, primaryKey = null, backMesh = null, tank = null, hose = null, gripVec = null, barrelAxis = null, held = 'bolter', kit = false, swap = false, sideMesh = null, sideFlash = null, sideAxis = null, primFlash = null;   // barrelAxis: eixo do cano no espaço da mão (só a pistola; o bolter/melta usam mão->boca)
   model.traverse((o) => { if (o.isSkinnedMesh && /backpack/i.test(o.name)) backMesh = o; });   // mochila comum (só os modelos leais têm malha própria)
   const spineBone = model.getObjectByName('bip01_spine2');
   const spineRest = spineBone ? model.matrixWorld.clone().invert().multiply(spineBone.matrixWorld) : null;   // repouso do osso (espaço do modelo, antes do espelho)
   const spineRestInv = spineRest ? spineRest.clone().invert() : null;
   const _cp = new THREE.Vector3(), _cq = new THREE.Quaternion(), _cs = new THREE.Vector3(1, 1, 1), _ce = new THREE.Euler(), GRIP_W = { ik: 1, lean: 0, tilt: 0 };
+  // Ajuste por animação: calib = { off, rot, grip, poses?: { idle|run|aim|fire: { off, rot, grip } } }. Campo que faltar numa pose cai no ajuste base (top-level).
+  const poseOf = (c, p) => { const e = c?.poses?.[p]; return { off: e?.off ?? c?.off ?? [0, 0, 0], rot: e?.rot ?? c?.rot ?? [0, 0, 0], grip: e && e.grip !== undefined ? e.grip : (c?.grip ?? null) }; };
+  const lerpA = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+  const mixCalib = (a, b, t) => ({ off: lerpA(a.off, b.off, t), rot: lerpA(a.rot, b.rot, t), grip: a.grip && b.grip ? lerpA(a.grip, b.grip, t) : (t > 0.5 ? b.grip : a.grip) });
+  const _pm = new THREE.Vector3();
   const calibMatrix = (c) => new THREE.Matrix4().compose(_cp.set(...(c?.off || [0, 0, 0])), _cq.setFromEuler(_ce.set(...(c?.rot || [0, 0, 0]).map((d) => (d * Math.PI) / 180))), _cs);
   // paintWeapon: texturas do tanque da multi-melta (só o tanque nas costas; a arma e o cabo ficam como estão) recoloridas com o esquema do capítulo pelas máscaras do DoW (ou o esquema ativo do Army Painter). Chamar ANTES de psxPart
   // (precisa do nome do material = nome da textura). Só serve para texturas que têm máscara própria (multi_melta, space_marine_unit_tactical).
@@ -503,7 +539,7 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
     const h = info.hose?.[family]; if (!h) return;
     const A = new THREE.Object3D(), B = new THREE.Object3D();
     A.position.set(...h.a).applyMatrix4(MB); spineBone.add(A);
-    B.position.set(...h.b).applyMatrix4(M); handBone.add(B);
+    B.position.set(...h.b).applyMatrix4(M); handBoneR.add(B);
     const pa = new THREE.Vector3(...h.a).add(d), pw = new THREE.Vector3(...h.b).applyMatrix4(T);   // em repouso (espaço do modelo): define o comprimento do cabo
     hose = { A, B, len: pa.distanceTo(pw) * 1.25 + 0.15, mesh: null };
     // cabo ORIGINAL do DoW (cable_multimelta.glb): vértices em coordenadas cruas do DoW; cada vértice é a mistura de 3 âncoras (pesos em weapons.json): a arma (segue a mão),
@@ -523,27 +559,35 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
   }
   // clipes em uso (mudam com a arma principal): tiro, parado e correndo. O tiro é encaixado no intervalo entre disparos da arma (0,9 x o intervalo).
   function useWeaponAnim(id) {
-    const an = WEAPON_ANIM[id], w = WEAPONS[id], f = an?.fire && clips[an.fire];
+    const an = WEAPON_ANIM[id], w = WEAPONS[id], mir = id === 'boltpistol' && swap, cl = (n) => n && (mir ? mirrorClip(n) : clips[n]), f = an?.fire && cl(an.fire);   // Caos: pistola na mão esquerda -> clipes espelhados
     FIRE = f || clips.fire; FIRE_RATE = f ? Math.min(6, Math.max(0.8, (f.duration * w.rate) / 0.9)) : 3.2;
-    IDLE_A = (an?.idle && clips[an.idle]) || IDLE_B; RUN_A = (an?.run && clips[an.run]) || RUN_B; padK = an?.pad ?? 1;
+    IDLE_A = (an?.idle && cl(an.idle)) || IDLE_B; RUN_A = (an?.run && cl(an.run)) || RUN_B; padK = an?.pad ?? 1;
   }
   function setPrimary(id, calib = null) {   // calib (opcional): ajuste fino a usar no lugar do salvo (página de calibração)
     if (id === primary && !calib) return true;
     if (primaryMesh) { primaryMesh.parent?.remove(primaryMesh); primaryMesh = null; }
-    clearBack(); gripVec = null; barrelAxis = null; primaryKey = null;
+    clearBack(); gripVec = null; barrelAxis = null; primaryKey = null; twin = null; primAxis = null; primPose = null;
     primary = 'bolter';
     if (flash && flashHome) flash.position.copy(flashHome);
     const fit = weaponAssets?.fit[key];
     if (id !== 'bolter' && rHand && handRestInv && fit && weaponAssets.gltf[`${fit.family}_${id}`]) {
-      const T = new THREE.Matrix4().set(...fit.m), k = `${fit.family}_${id}`, c = calib || weaponAssets.calib[k] || null;
-      const M = calibMatrix(c).multiply(handRestInv.clone().multiply(T));   // ajuste fino (na mão) por cima do encaixe do modelo
+      const T = new THREE.Matrix4().set(...fit.m), k = `${fit.family}_${id}`, c = calib || weaponAssets.calib[`${key}_${id}`] || weaponAssets.calib[k] || null;   // 1º o ajuste do MODELO (ex.: sm_spacewolves_stormbolter), depois o da família
+      const c0 = c?.poses ? poseOf(c, 'idle') : c;   // com ajuste por animação, nasce na pose parada e applyPrimaryPose mistura a cada quadro
+      const M = calibMatrix(c0).multiply(handRestInv.clone().multiply(T));   // ajuste fino (na mão) por cima do encaixe do modelo
       const g = weaponAssets.gltf[k].clone(true); psxPart(g);
       g.matrixAutoUpdate = false; g.matrix.copy(M);
       rHand.add(g); primaryMesh = g; primary = id; primaryKey = k;
-      gripVec = c?.grip ? new THREE.Vector3(...c.grip) : null;
+      gripVec = c0?.grip ? new THREE.Vector3(...c0.grip) : null;
       const marks = weaponAssets.info[k].markers, pts = MUZZLE_MARKERS[id].filter((m) => marks[m]).map((m) => new THREE.Vector3(...marks[m]));
+      if (weaponAssets.info[k].axis) primAxis = new THREE.Vector3(...weaponAssets.info[k].axis).transformDirection(M);
+      if (flash && pts.length === 2) {
+        twin = pts.map((p) => p.clone().applyMatrix4(M));
+        if (!twinFlash) { twinFlash = [0, 1].map(() => { const g = new THREE.Group(), big = new THREE.Sprite(flash.userData.big.material), small = new THREE.Sprite(flash.userData.big.material); big.scale.setScalar(0.7); small.scale.setScalar(0.35); g.add(big, small); g.visible = false; g.userData = { big }; handBone.add(g); return g; }); }
+        twinFlash.forEach((g, i) => g.position.copy(twin[i]));
+      }
       if (flash && pts.length) flash.position.copy(pts.reduce((a, p) => a.add(p), new THREE.Vector3()).multiplyScalar(1 / pts.length).applyMatrix4(M));
       if (id === 'multimelta') attachTank(fit.family, M, T);
+      else if (c?.poses) primPose = { c, M0: handRestInv.clone().multiply(T), pts, axisFam: weaponAssets.info[k].axis ? new THREE.Vector3(...weaponAssets.info[k].axis) : null };   // (multi-melta: tanque e cabo seguem o ajuste base)
     }
     primFlash = flash ? flash.position.clone() : null;
     applyHeld();
@@ -552,25 +596,34 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
   // Pistola bolter (aba Secondary, kit 'swordpistol'): malha própria na mão direita, mesma matemática de encaixe da principal. Chame DEPOIS de loadWeaponAssets().
   function setSidearm(on) {
     if (sideMesh) { sideMesh.parent?.remove(sideMesh); sideMesh = null; }
-    sideFlash = sideAxis = null; kit = false;
+    sideFlash = sideAxis = null; kit = false; swap = false;
     const fit = weaponAssets?.fit[key], k = fit && `${fit.family}_boltpistol`;
     if (on && rHand && handRestInv && fit && weaponAssets.gltf[k]) {
       const T = new THREE.Matrix4().set(...fit.m), c = weaponAssets.calib[k] || null;
-      const M = calibMatrix(c).multiply(handRestInv.clone().multiply(T));
-      const g = weaponAssets.gltf[k].clone(true); psxPart(g); g.matrixAutoUpdate = false; g.matrix.copy(M); rHand.add(g); sideMesh = g; kit = true;
+      let M = calibMatrix(c).multiply(handRestInv.clone().multiply(T));
+      swap = key.startsWith('chaos_') && !!lHand && !!handRestL;
+      // Caos: pistola na mão ESQUERDA = reflexo (plano X=0) da pose da mão direita: M_L = repouso_E^-1 * S * repouso_D * M_D (com clipes espelhados o osso esquerdo faz o reflexo do direito, e a arma o acompanha)
+      if (swap) M = handRestL.clone().invert().multiply(new THREE.Matrix4().makeScale(-1, 1, 1)).multiply(handRestInv.clone().invert()).multiply(M);
+      const g = weaponAssets.gltf[k].clone(true); psxPart(g); g.matrixAutoUpdate = false; g.matrix.copy(M); (swap ? lHand : rHand).add(g); sideMesh = g; kit = true;
       const inf = weaponAssets.info[k], mk = inf.markers.marker_marine_boltpistol_barrel;
       if (mk) sideFlash = new THREE.Vector3(...mk).applyMatrix4(M);
       if (inf.axis) sideAxis = new THREE.Vector3(...inf.axis).transformDirection(M);
     }
     if (!kit && held === 'pistol') { held = 'bolter'; gun = 'bolter'; }
+    if (IDLE_MD && RUN_MD) { IDLE_M = kit && !swap ? IDLE_MD : IDLE_MM; RUN_M = kit && !swap ? RUN_MD : RUN_MM; }   // Caos (swap): melee já espelhado (espada na direita)
     applyHeld();
     return kit;
   }
   // arma de fogo em mãos ('bolter' = a principal | 'pistol'): boca do cano, eixo do cano, clipes de animação e malhas
-  function applyHeld() {
+  // Troca bolter <-> pistola: a malha troca no meio da transição (SWAP_MESH) e a pose antiga (parado/correndo) se dissolve na nova em SWAP_BLEND s. instant = sem transição.
+  function applyHeld(instant = true) {
     const pis = held === 'pistol' && kit;
+    if (!instant && (pis ? 'pistol' : 'bolter') !== shown) { prevIdle = IDLE_A; prevRun = RUN_A; prevFire = FIRE; prevFirePh = shown === 'pistol' ? 0 : (s.shooting ? Math.min(s.fire, 1) : 0); swapT = SWAP_MESH; swapW = 1; }
+    else if (instant) { shown = pis ? 'pistol' : 'bolter'; swapT = swapW = 0; }
+    const hb = pis && swap && lHand ? lHand : handBoneR;   // mão da arma de fogo; o clarão vai junto
+    if (flash && hb !== handBone) { handBone = hb; hb.add(flash); }
     if (flash) flash.position.copy(pis && sideFlash ? sideFlash : (primFlash || flashHome));
-    barrelAxis = pis ? sideAxis : null;
+    barrelAxis = pis ? sideAxis : primAxis;
     useWeaponAnim(pis ? 'boltpistol' : primary);
     syncWeaponMeshes();
   }
@@ -599,13 +652,14 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
     }
     pos.needsUpdate = nor.needsUpdate = true;
   }
-  let gun = weapon;
+  let gun = weapon, shown = 'bolter', swapT = 0, swapW = 0, prevIdle = null, prevRun = null, prevFire = null, prevFirePh = 0;
+  const SWAP_MESH = 0.16, SWAP_BLEND = 0.35, RECOIL_UP = 0.1, RECOIL_DECAY = 6, RECOIL_TORSO = 0.012, RECOIL_ARM = { bip01_r_clavicle: 0.04, bip01_r_upperarm: 0.3, bip01_r_forearm: 0.2, bip01_r_hand: 0.16 }, TORSO_RE = /^bip01_(spine\d?|neck\d?|head)$/;
   // stW: 0 = postura do bolter, 1 = postura da espada. A troca é gradual (STANCE_TIME); as malhas trocam no meio dela. instant = sem transição (criação do marine)
   const STANCE_TIME = 0.5, STANCE_FAST = 0.2;   // fast: saque rápido (tecla V)
   let stanceT = STANCE_TIME;
   function setWeapon(w, instant = false, fast = false) {
     if (w === 'pistol' && !kit) w = 'bolter';
-    if (w === 'pistol' || w === 'bolter') { held = w; applyHeld(); }
+    if (w === 'pistol' || w === 'bolter') { held = w; applyHeld(instant); }
     gun = w; stanceT = fast ? STANCE_FAST : STANCE_TIME;
     if (w !== 'chainsword') s.melee = null;
     s.shooting = false; s.fire = 0;
@@ -613,11 +667,14 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
     syncWeaponMeshes();
   }
   function syncWeaponMeshes() {
-    const rng = s.stW <= 0.5, pis = held === 'pistol' && kit;
-    sword.visible = s.stW > 0.5; if (swordL) swordL.visible = pis && rng;   // espada na mão esquerda enquanto a pistola está em mãos
+    const rng = s.stW <= 0.5, pis = shown === 'pistol' && kit;   // shown = arma de fogo exibida (troca no meio da transição, ver applyHeld)
+    // kit: a espada fica SEMPRE na mão esquerda (como no DoW) e a pistola na direita, inclusive no golpe; fora do kit a espada vai para a direita ao sacar
+    // Caos (swap): espelhado = pistola na esquerda e espada sempre na DIREITA (mesma malha da espada comum)
+    sword.visible = swap ? kit && (s.stW > 0.5 || (pis && rng)) : s.stW > 0.5 && !kit;
+    if (swordL) swordL.visible = kit && !swap && (s.stW > 0.5 || (pis && rng));
     if (gunMesh) gunMesh.visible = rng && !pis && primary === 'bolter';
     if (primaryMesh) primaryMesh.visible = rng && !pis;
-    if (sideMesh) sideMesh.visible = rng && pis;
+    if (sideMesh) sideMesh.visible = kit && (rng ? pis : true);
     if (hose?.mesh) hose.mesh.visible = rng && !pis;
   }
 
@@ -646,7 +703,9 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
   const IDLE_B = clips.idle_1, RUN_B = clips.run_3;
   let FIRE = clips.fire, IDLE_A = IDLE_B, RUN_A = RUN_B, padK = 1;   // clips em uso: ver useWeaponAnim
   // com a Chainsword: postura e corrida de corpo a corpo do DoW (melee_idle_1 / melee_run)
-  const IDLE_M = meleeClips['marine:melee_idle_1'], RUN_M = meleeClips['marine:melee_run'];
+  // Kit espada + pistola: melee ORIGINAL do DoW, sem espelho (espada na mão esquerda, pistola na direita): clipes 'dow:marine:*' (bake_melee.py)
+const IDLE_MM = meleeClips['marine:melee_idle_1'], RUN_MM = meleeClips['marine:melee_run'], IDLE_MD = meleeClips['dow:marine:melee_idle_1'], RUN_MD = meleeClips['dow:marine:melee_run'];
+let IDLE_M = IDLE_MM, RUN_M = RUN_MM;
   const MELEE_IN = 0.12, MELEE_OUT = 0.2; // s: entrada e saída do golpe por cima da postura/corrida
   let FIRE_RATE = 3.2; // velocidade da animação de disparo: 1 = original do DoW (1,75 tiros/s); 3.2 = ~5,6 tiros/s
   const RUN_REF = 4.2; // velocidade (m/s) em que o ciclo toca em tempo real; maior = passada mais longa (1 ciclo = 2 passos = RUN_REF * 0,63 s de chão)
@@ -697,9 +756,44 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
     _qt.setFromAxisAngle(pitchAxis, rw.tilt);
     for (const e of handRG) e.A.premultiply(_qt);
   }
+  // recarga da pistola: a mão da pistola desce até a coxa direita, mexe um pouco (troca o pente) e volta à posição natural
+  function reloadPistolArm(p) {
+    const R = swap ? pisArmL : pisArmR;   // lado da pistola
+    const c01 = (x) => Math.min(Math.max(x, 0), 1), w = Math.min(smooth(c01(p / 0.25)), smooth(c01((1 - p) / 0.25)));   // (o smooth deste arquivo não limita a entrada)
+    if (w < 0.001) return;
+    const m = Math.sin(Math.PI * Math.min(Math.max((p - 0.3) / 0.4, 0), 1) * 2) * w;   // movimento curto no meio (1 ciclo)
+    model.worldToLocal(R.u.bone.getWorldPosition(_S));
+    _T.copy(_S).add(R.T0); _T.y += 0.025 * m;   // só desliza um pouco para cima/baixo ao longo da coxa (sem balançar para os lados: parecia um aceno)
+    _w1.copy(R.r1).applyQuaternion(R.u.A); _w2.copy(R.r2).applyQuaternion(R.f.A);
+    solveTwoBone(_S, _T, R.hint, R.L1, R.L2, _w1, _w2, _qa, _qb);
+    _qa.slerp(_qi.identity(), 1 - w); _qb.slerp(_qi.identity(), 1 - w);
+    for (const e of R.arm) e.A.premultiply(_qa);
+    for (const e of R.fore) e.A.premultiply(_qb);
+    if (R.pad) R.pad.A.premultiply(_qt.identity().slerp(_qa, 0.6));   // a ombreira do mesmo lado acompanha o braço que desce (60% da rotação)
+  }
+  // Mistura o ajuste das 4 animações pelos pesos do estado (correndo, mirando/atirando) e reposiciona malha, bocas dos canos, eixo do cano e apoio da mão esquerda.
+  function applyPrimaryPose(dt) {
+    const P = primPose; if (!P || !primaryMesh) return;
+    shootW += ((s.shooting ? 1 : 0) - shootW) * Math.min(1, dt * 20);
+    const aimW = Math.min(1, s.fireW);
+    let c = mixCalib(poseOf(P.c, 'idle'), poseOf(P.c, 'run'), s.runW);
+    c = mixCalib(c, poseOf(P.c, 'aim'), aimW);
+    c = mixCalib(c, poseOf(P.c, 'fire'), aimW * shootW);
+    const M = calibMatrix(c).multiply(P.M0);
+    primaryMesh.matrix.copy(M);
+    if (P.axisFam && primAxis) primAxis.copy(P.axisFam).transformDirection(M);
+    if (c.grip) { if (gripVec) gripVec.set(...c.grip); else gripVec = new THREE.Vector3(...c.grip); } else gripVec = null;
+    if (twin && twinFlash) P.pts.forEach((p, i) => { twin[i].copy(p).applyMatrix4(M); twinFlash[i].position.copy(twin[i]); });
+    if (primFlash && P.pts.length) {
+      primFlash.set(0, 0, 0); for (const p of P.pts) primFlash.add(p); primFlash.multiplyScalar(1 / P.pts.length).applyMatrix4(M);
+      if (flash && !(held === 'pistol' && kit)) flash.position.copy(primFlash);
+    }
+  }
   function update(dt, st) {
     if (s.die) { updateDead(dt, st); cloakStep(dt, st.groundY, true); hoseStep(); return; }
     const target = gun === 'chainsword' ? 1 : 0;
+    if (swapT > 0) { swapT -= dt; if (swapT <= 0) { shown = held === 'pistol' && kit ? 'pistol' : 'bolter'; syncWeaponMeshes(); } }
+    if (swapW > 0) swapW = Math.max(0, swapW - dt / SWAP_BLEND);
     s.stW += Math.max(-dt / stanceT, Math.min(dt / stanceT, target - s.stW));   // sobe/desce linearmente até o alvo
     syncWeaponMeshes();
     const stSm = smooth(s.stW);   // peso suavizado da postura de espada
@@ -746,18 +840,23 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
     // botão direito (st.ads) = pose de disparo parada: mesmo clipe 'fire', congelado no primeiro quadro, sem atirar
     const rlp = st.reload >= 0 ? st.reload : -1; // progresso da recarga (0..1) ou -1
     const rw = rlp >= 0 ? reloadWeights(rlp) : null;
+    if (rw && held === 'pistol' && kit) rw.lean *= 0.8;   // pistola: inclina o tronco para a mão alcançar a coxa
     if (rw && st.ads) { rw.lean = 0; rw.tilt = 0; }   // mirando: a arma e o tronco ficam na mira, só a mão esquerda mexe
-    const holdAim = s.shooting || st.ads;
+    const pisReload = rw && held === 'pistol' && kit;   // recarga da pistola: a mão desce à coxa, então nada de mira nem pose de tiro (o tronco girava para alinhar o cano ao crosshair)
+    const holdAim = (s.shooting || st.ads) && !pisReload;
     s.fireW += ((holdAim ? 1 : 0) - s.fireW) * Math.min(1, dt * (s.shooting ? 30 : 14));
+    if (primPose) applyPrimaryPose(dt);
 
     // clarão: só quando o braço já está na pose de disparo (fireW alto), dura ~55 ms, com tamanho/rotação variados
     let muzzleNow = false; // o projétil nasce DEPOIS da pose nova ser aplicada, para sair onde o clarão aparece
     if (s.flashPending && s.fireW > 0.6) { s.flashPending = false; s.flashT = 0.055; muzzleNow = !!(st.onMuzzle && flash); if (flash) { flash.userData.big.material.rotation = Math.random() * 6.28; flash.userData.big.scale.setScalar(0.75 + Math.random() * 0.35); } }
     if (s.flashT > 0) s.flashT -= dt;
-    if (flash) flash.visible = s.flashT > 0 && WEAPONS[held === 'pistol' && kit ? 'boltpistol' : primary].kind === 'projectile';   // meltagun/multi-melta têm o próprio efeito (src/weapon_fx.js)
+    const twinOn = !!(twin && twinFlash && !(held === 'pistol' && kit));   // storm bolter em mãos: um clarão por cano em vez do clarão central
+    if (flash) flash.visible = s.flashT > 0 && !twinOn && WEAPONS[held === 'pistol' && kit ? 'boltpistol' : primary].kind === 'projectile';
+    if (twinFlash) for (const g of twinFlash) { g.visible = twinOn && s.flashT > 0; if (g.visible && s.flashT > 0.05) g.userData.big.material.rotation = Math.random() * 6.28; }   // meltagun/multi-melta têm o próprio efeito (src/weapon_fx.js)
 
     // --- mira: mede o erro entre o cano e o crosshair (pose do quadro anterior) e integra a correção ---
-    const aiming = !!(st.aimPoint && flash && handBone && (s.shooting || st.ads) && (rlp < 0 || st.ads));   // recarregando sem mirar: sem correção (a arma inclinada faria o tronco girar); mirando: segue a mira
+    const aiming = !!(st.aimPoint && flash && handBone && (s.shooting || st.ads) && !pisReload && (rlp < 0 || st.ads));   // recarregando sem mirar: sem correção (a arma inclinada faria o tronco girar); mirando: segue a mira
     // entra de uma vez (a arma já nasce apontada para o crosshair); só a saída é suave
     s.aimW = aiming ? 1 : Math.max(0, s.aimW - dt * 8);
     // no quadro do tiro faz 2 passadas (mede -> posa -> mede -> posa): o cano já sai alinhado com o crosshair
@@ -786,16 +885,33 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
       if (rw) _R[i].premultiply(_dq.setFromAxisAngle(pitchAxis, rw.lean * [0.3, 0.6, 1][i]));   // recarga: tronco curva para olhar a arma
     }
 
+    // recuo: sobe rápido (10% do intervalo) e desce suave até o próximo tiro
+    const pisH = held === 'pistol' && kit;
+    const fr = Math.min(s.fire, 1);
+    const kick = pisH && s.shooting ? (fr < RECOIL_UP ? fr / RECOIL_UP : Math.exp(-(fr - RECOIL_UP) * RECOIL_DECAY)) : 0;
     for (const e of rig) {
       if (!sampleBone(IDLE, e.name, s.idle, _a)) _a.identity();
       if (s.runW > 0.001 && sampleBone(RUN, e.name, s.run, _b)) _a.slerp(_b, s.runW);
+      if (swapW > 0.001 && prevIdle) {   // troca de arma: dissolve a pose da arma anterior
+        if (!sampleBone(prevIdle, e.name, s.idle, _c)) _c.identity();
+        if (s.runW > 0.001 && sampleBone(prevRun, e.name, s.run, _b)) _c.slerp(_b, s.runW);
+        _o.copy(_c);   // pose antiga (idle/corrida); a mira antiga é somada abaixo e tudo se dissolve na nova
+      }
       if (stSm > 0.001) {   // postura de espada (clipes de melee: osso omitido = identidade) por cima da postura do bolter
         if (!sampleBone(IDLE_M, e.name, s.idleM, _c)) _c.identity();
         if (s.runW > 0.001 && sampleBone(RUN_M, e.name, s.runM, _b)) _c.slerp(_b, s.runW);
         _a.slerp(_c, stSm);
       }
-      if (!e.lower && s.fireW > 0.001 && sampleBone(FIRE, e.name, s.shooting ? Math.min(s.fire, 1) : 0, _b)) _a.slerp(_b, s.fireW);
+      if (!e.lower && s.fireW > 0.001 && sampleBone(FIRE, e.name, pisH ? 0 : s.shooting ? Math.min(s.fire, 1) : 0, _b)) _a.slerp(_b, s.fireW);
+      if (swapW > 0.001 && prevIdle) {   // troca de arma (também com zoom): a pose de mira antiga se dissolve na nova
+        if (!e.lower && s.fireW > 0.001 && sampleBone(prevFire, e.name, prevFirePh, _b)) _o.slerp(_b, s.fireW);
+        _a.slerp(_o, smooth(swapW));
+      }   // pistola: pose de mira fixa (1º quadro); o tiro é o recuo procedural abaixo
       if (hurtW > 0.001 && !e.lower && sampleBone(HURT, e.name, s.hurt, _b)) _a.slerp(_b, hurtW);
+      if (kick > 0.001 && !e.lower) {   // recuo da pistola: o braço que atira sobe (cano para cima = giro negativo em X), o tronco só estremece
+        const kk = RECOIL_ARM[swap ? mirName(e.name) : e.name] ??(TORSO_RE.test(e.name) ? RECOIL_TORSO : 0);
+        if (kk) _a.premultiply(_dq.setFromAxisAngle(pitchAxis, -kick * kk));
+      }
       // golpe: do quadril para cima sempre; pelve e pernas só quando parado (passada original do clipe), e em movimento seguem a corrida/direção
       const mw = e.lower ? meleeW * (1 - s.runW) : meleeW;
       if (mw > 0.001) { if (!sampleBone(mc, e.name, mph, _b)) _b.identity(); _a.slerp(_b, mw); }
@@ -811,7 +927,8 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
       else if (PAD.test(e.name) && s.fireW * padK > 0.001) _a.slerp(_chest, s.fireW * padK);
       e.A.copy(_a);
     }
-    if (rw && rl.ok) reloadArms(rw, rlp, held === 'pistol' && kit ? PISTOL_MAG : null);
+    if (rw && held === 'pistol' && kit) { if ((swap ? pisArmL : pisArmR).ok) reloadPistolArm(rlp); }   // kit: a mão da espada não sai dela
+    else if (rw && rl.ok) reloadArms(rw, rlp, null);
     else if (gripVec && rl.ok && primary !== 'bolter' && !(held === 'pistol' && kit) && stSm < 0.3 && !s.melee) reloadArms(GRIP_W, 0, gripVec);   // arma de cone calibrada: a mão esquerda segura o apoio dela
     for (const e of rig) {
       e.W.copy(e.A).multiply(e.restW);
@@ -822,6 +939,7 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
       if (e.side && e.parent) {
         const pk = s.fireW * padK;
         _v3.set(e.side * PAD_OUT * pk, PAD_UP * pk, -PAD_BACK * pk).applyQuaternion(_pw.copy(e.parent.W).invert());
+        if (pisH && e.name === (swap ? 'space_marine_shoulder_pad_l' : 'space_marine_shoulder_pad_r'))_v3.add(_v4.set(0, PAD_R_RAISE * s.runW * (1 - s.stW) * (1 - pk), 0).applyQuaternion(_pw.copy(e.parent.W).invert()));   // pistola: a ombreira direita sobe um pouco (o braço do Sergeant a deixava baixa)
         e.bone.position.copy(e.restPos).add(_v3); e.bone.scale.setScalar(1 + PAD_SCALE * pk);
       }
     }
@@ -853,7 +971,8 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
     if (muzzleNow) {
       const mz = flash.getWorldPosition(new THREE.Vector3());
       const dir = mz.clone().sub(handBone.getWorldPosition(new THREE.Vector3())).normalize(); // direção do cano
-      st.onMuzzle(mz, dir);
+      if (twinOn) { handBone.updateWorldMatrix(true, false); st.onMuzzle(handBone.localToWorld(twin[0].clone()), dir, handBone.localToWorld(twin[1].clone())); }   // dois canos: A causa o dano, B é só visual
+      else st.onMuzzle(mz, dir);
     }
 
     cloakStep(dt, st.groundY);
@@ -885,7 +1004,7 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
     muzzleWorld(out) { return flash ? flash.getWorldPosition(out) : out.set(0, 0, 0); },   // boca do cano da arma atual (cena)
     barrelDir(out) { return flash && handBone ? flash.getWorldPosition(out).sub(handBone.getWorldPosition(_v)).normalize() : out.set(0, 0, 1); },
     melee(clipKey = 'marine:melee_1', rate = 1.4) {
-      const clip = meleeClips[clipKey];
+      const clip = (kit && !swap && meleeClips['dow:' + clipKey]) || meleeClips[clipKey];   // kit: versão sem espelho do DoW
       if (!clip || s.die || gun !== 'chainsword' || s.stW < 0.85) return false;   // ainda sacando a espada: espera
       s.melee = { clip, t: 0, rate }; return true;
     },

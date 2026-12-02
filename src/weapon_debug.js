@@ -9,7 +9,8 @@ import { WeaponFx } from './weapon_fx.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; };
-let chapterKey = 'ultramarines', weaponId = 'meltagun', pose = 'aim';
+const Q = new URLSearchParams(location.search);   // ?chapter=worldeaters&weapon=stormbolter&pose=idle|aim|run|fire&yaw=1.57&dist=2&lookY=1.3 (capturas automáticas)
+let chapterKey = CHAPTERS[Q.get('chapter')] ? Q.get('chapter') : 'ultramarines', weaponId = Q.get('weapon') || 'meltagun', pose = Q.get('pose') || 'aim';
 const assets = await loadWeaponAssets();
 await loadMarines([CHAPTERS[chapterKey].model]);
 $('load').remove();
@@ -24,7 +25,7 @@ const key = new THREE.DirectionalLight(0xfff0d8, 2.2); key.position.set(2, 4, 4)
 const rim = new THREE.DirectionalLight(0x6a8cff, 1.0); rim.position.set(-3, 2, -3); scene.add(rim);
 const floor = new THREE.Mesh(new THREE.CircleGeometry(6, 40), new THREE.MeshBasicMaterial({ color: 0x1a1c22 })); floor.rotation.x = -Math.PI / 2; scene.add(floor);
 const cam = new THREE.PerspectiveCamera(32, 1, 0.1, 80);
-let dist = 3.4, yaw = 0.9, drag = null, lookY = 1.15;
+let dist = +Q.get('dist') || 3.4, yaw = Q.has('yaw') ? +Q.get('yaw') : 0.9, drag = null, lookY = +Q.get('lookY') || 1.15;
 const fx = new WeaponFx(scene);
 const cv = renderer.domElement;
 cv.addEventListener('pointerdown', (e) => { drag = e.clientX; cv.setPointerCapture(e.pointerId); });
@@ -35,21 +36,33 @@ function resize() { const w = host.clientWidth, h = host.clientHeight; renderer.
 addEventListener('resize', resize); resize();
 
 // ---- estado da calibração ----
-const DEF = () => ({ off: [0, 0, 0], rot: [0, 0, 0], grip: null });
+// Cada animação (parado, correndo, mirando, atirando) tem o SEU ajuste: o jogo mistura os quatro pelo estado do personagem (marine.js applyPrimaryPose). Os sliders editam a pose selecionada.
+const POSES = ['idle', 'run', 'aim', 'fire'];
+const DEFP = () => ({ off: [0, 0, 0], rot: [0, 0, 0], grip: null });
+const DEF = () => ({ poses: Object.fromEntries(POSES.map((p) => [p, DEFP()])) });
+const cp = () => cur.poses[pose];   // entrada da pose em edição
+const copyP = (e) => ({ off: [...(e?.off || [0, 0, 0])], rot: [...(e?.rot || [0, 0, 0])], grip: e?.grip ? [...e.grip] : null });
+const fromSaved = (s) => ({ poses: Object.fromEntries(POSES.map((p) => [p, copyP(s.poses?.[p] ? { off: s.poses[p].off ?? s.off, rot: s.poses[p].rot ?? s.rot, grip: s.poses[p].grip !== undefined ? s.poses[p].grip : s.grip } : s)])) });
+const ser = (c) => { const r = (a) => a.map((v) => Math.round(v * 1000) / 1000), P = Object.fromEntries(POSES.map((p) => [p, { off: r(c.poses[p].off), rot: r(c.poses[p].rot), grip: c.poses[p].grip ? r(c.poses[p].grip) : null }])); return { off: P.idle.off, rot: P.idle.rot, grip: P.idle.grip, poses: P }; };   // topo = pose parada (compatível com o formato antigo)
+const isDefP = (e) => !e || (!(e.off || []).some(Boolean) && !(e.rot || []).some(Boolean) && !e.grip);
+const calibOf = (c) => ({ off: c.poses.idle.off, rot: c.poses.idle.rot, grip: c.poses.idle.grip, poses: c.poses });
 let local = {}; try { local = JSON.parse(localStorage.getItem(CALIB_KEY)) || {}; } catch { /* vazio */ }
 let cur = DEF(), curKey = null;
+const modelKey = () => `${CHAPTERS[chapterKey].model}_${weaponId}`;   // ajuste só deste modelo (tem prioridade sobre o da família)
+const tk = () => (curKey && $('only').checked ? modelKey() : curKey);   // chave onde salvar
 let marine = null;
 function build() {
   if (marine) scene.remove(marine.root, marine.shadow);
   fx.clear();
   marine = createMarine(CHAPTERS[chapterKey].model, null, null, 'bolter', null); scene.add(marine.root, marine.shadow);
-  const ok = marine.setPrimary(weaponId, DEF());   // chave da família com ajuste zerado; depois carrega o salvo
+  const ok = marine.setPrimary(weaponId, { off: [0, 0, 0], rot: [0, 0, 0], grip: null });   // chave da família com ajuste zerado; depois carrega o salvo
   curKey = marine.primaryKey; $('key').textContent = curKey || '(no model for this weapon)';
-  const saved = curKey && (local[curKey] || assets.calib[curKey]);
-  cur = saved ? { off: [...(saved.off || [0, 0, 0])], rot: [...(saved.rot || [0, 0, 0])], grip: saved.grip ? [...saved.grip] : null } : DEF();
+  const savedM = curKey && (local[modelKey()] || assets.calib[modelKey()]); $('only').checked = !!savedM;
+  const saved = savedM || (curKey && (local[curKey] || assets.calib[curKey]));
+  cur = saved ? fromSaved(saved) : DEF();
   syncUi(); apply();
 }
-function apply() { if (marine && curKey) marine.setPrimary(weaponId, { off: cur.off, rot: cur.rot, grip: cur.grip }); refreshJson(); }
+function apply() { if (marine && curKey) marine.setPrimary(weaponId, calibOf(cur)); refreshJson(); }
 
 // ---- painel ----
 const sel = $('chapter');
@@ -61,13 +74,13 @@ for (const [side, label] of [['loyalist', 'Space Marines'], ['chaos', 'Chaos Leg
 sel.value = chapterKey;
 sel.onchange = async () => { chapterKey = sel.value; await loadMarines([CHAPTERS[chapterKey].model]); build(); };
 const wsel = $('weapon');
-for (const id of ['meltagun', 'multimelta']) { const o = el('option', '', WEAPONS[id].name); o.value = id; wsel.appendChild(o); }
+for (const id of ['stormbolter', 'meltagun', 'multimelta']) { const o = el('option', '', WEAPONS[id].name); o.value = id; wsel.appendChild(o); }
 wsel.value = weaponId; wsel.onchange = () => { weaponId = wsel.value; build(); };
 const poseBtns = {};
 for (const [id, label] of [['aim', 'Aim'], ['idle', 'Idle'], ['run', 'Run'], ['fire', 'Fire (loop)']]) {
-  const b = el('button', '', label); b.onclick = () => { pose = id; for (const k in poseBtns) poseBtns[k].classList.toggle('on', k === id); }; $('poses').appendChild(b); poseBtns[id] = b;
+  const b = el('button', '', label); b.onclick = () => { pose = id; for (const k in poseBtns) poseBtns[k].classList.toggle('on', k === id); syncUi(); }; $('poses').appendChild(b); poseBtns[id] = b;
 }
-poseBtns.aim.classList.add('on');
+(poseBtns[pose] || poseBtns.aim).classList.add('on');
 const sliders = [];
 function slider(parent, label, get, set, min, max, step) {
   const row = el('div', 'row'), out = el('output'), inp = el('input'); inp.type = 'range'; inp.min = min; inp.max = max; inp.step = step;
@@ -76,20 +89,20 @@ function slider(parent, label, get, set, min, max, step) {
   inp.oninput = () => { set(+inp.value); out.textContent = (+inp.value).toFixed(step < 0.1 ? 3 : 1); apply(); };
   sliders.push(upd); upd();
 }
-['x', 'y', 'z'].forEach((a, i) => slider($('offs'), `move ${a}`, () => cur.off[i], (v) => { cur.off[i] = v; }, -0.3, 0.3, 0.005));
-['x', 'y', 'z'].forEach((a, i) => slider($('offs'), `rotate ${a}°`, () => cur.rot[i], (v) => { cur.rot[i] = v; }, -60, 60, 0.5));
+['x', 'y', 'z'].forEach((a, i) => slider($('offs'), `move ${a}`, () => cp().off[i], (v) => { cp().off[i] = v; }, -0.3, 0.3, 0.005));
+['x', 'y', 'z'].forEach((a, i) => slider($('offs'), `rotate ${a}°`, () => cp().rot[i], (v) => { cp().rot[i] = v; }, -60, 60, 0.5));
 const GRIP_DEF = [-0.5, 0, -0.13];   // o guarda-mão do bolter (reload.js, pose-chave 0)
-['dx', 'dy', 'dz'].forEach((a, i) => slider($('grips'), a, () => (cur.grip || GRIP_DEF)[i], (v) => { if (!cur.grip) cur.grip = [...GRIP_DEF]; cur.grip[i] = v; $('gripOn').checked = true; }, -0.9, 0.4, 0.005));
-$('gripOn').onchange = () => { cur.grip = $('gripOn').checked ? (cur.grip || [...GRIP_DEF]) : null; syncUi(); apply(); };
-function syncUi() { $('gripOn').checked = !!cur.grip; sliders.forEach((f) => f()); }
-$('reset').onclick = () => { cur = DEF(); if (curKey) delete local[curKey]; persist(); syncUi(); apply(); };
-$('save').onclick = (e) => { if (!curKey) return; local[curKey] = { off: cur.off.map(r3), rot: cur.rot.map(r3), grip: cur.grip ? cur.grip.map(r3) : null }; persist(); refreshJson(); e.target.textContent = 'Saved ✓'; setTimeout(() => { e.target.textContent = 'Save in this browser'; }, 1200); };
+['dx', 'dy', 'dz'].forEach((a, i) => slider($('grips'), a, () => (cp().grip || GRIP_DEF)[i], (v) => { if (!cp().grip) cp().grip = [...GRIP_DEF]; cp().grip[i] = v; $('gripOn').checked = true; }, -0.9, 0.4, 0.005));
+$('gripOn').onchange = () => { cp().grip = $('gripOn').checked ? (cp().grip || [...GRIP_DEF]) : null; syncUi(); apply(); };
+function syncUi() { $('gripOn').checked = !!cp().grip; sliders.forEach((f) => f()); if (curKey) $('key').textContent = `${curKey} — editing pose: ${pose}`; }
+$('reset').onclick = () => { cur = DEF(); if (curKey) delete local[tk()]; persist(); syncUi(); apply(); };
+$('save').onclick = (e) => { if (!curKey) return; local[tk()] = ser(cur); persist(); refreshJson(); e.target.textContent = 'Saved ✓'; setTimeout(() => { e.target.textContent = 'Save in this browser'; }, 1200); };
 const r3 = (v) => Math.round(v * 1000) / 1000;
 function persist() { try { localStorage.setItem(CALIB_KEY, JSON.stringify(local)); } catch { /* storage cheio */ } }
 function merged() {
   const out = { ...assets.calib, ...local };
-  if (curKey && (cur.off.some(Boolean) || cur.rot.some(Boolean) || cur.grip)) out[curKey] = { off: cur.off.map(r3), rot: cur.rot.map(r3), grip: cur.grip ? cur.grip.map(r3) : null };   // inclui o que está na tela, mesmo sem salvar
-  for (const k of Object.keys(out)) if (!out[k] || (!out[k].grip && !(out[k].off || []).some(Boolean) && !(out[k].rot || []).some(Boolean))) delete out[k];
+  if (curKey && POSES.some((p) => !isDefP(cur.poses[p]))) out[tk()] = ser(cur);   // inclui o que está na tela, mesmo sem salvar
+  for (const k of Object.keys(out)) if (!out[k] || (isDefP(out[k]) && !POSES.some((p) => !isDefP(out[k].poses?.[p])))) delete out[k];
   return out;
 }
 function refreshJson() { $('json').value = JSON.stringify(merged(), null, 2); }

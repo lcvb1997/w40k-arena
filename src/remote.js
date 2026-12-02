@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { createMarine } from './marine.js';
 import { CHAPTERS } from './chapters.js';
-import { playShotAt, playStep, playJump, playLand, playMeltagun, playMultimelta, playMeltaImpact, preloadMelta, playPistolAt, preloadPistol } from './audio.js';
+import { playShotAt, playStep, playJump, playLand, playMeltagun, playMultimelta, playMeltaImpact, preloadMelta, playPistolAt, preloadPistol, playStormbolterAt, preloadStormbolter } from './audio.js';
 import { WEAPONS, SECONDARIES } from './weapons.js';
 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -19,7 +19,7 @@ class RemoteUnit {
     this.marine = createMarine(ch.model, null, null, 'bolter', info.paint || null);
     this.weapon = WEAPONS[info.weapon] ? info.weapon : 'bolter';   // arma principal registrada na sala (src/room.js)
     this.pulse = 0; this.pis = false;   // pis: pistola do kit espada + pistola em mãos (bit 8 da flag de estado)
-    if (this.weapon !== 'bolter') { this.marine.setPrimary(this.weapon); if (WEAPONS[this.weapon].kind === 'cone') preloadMelta(); }
+    if (this.weapon !== 'bolter') { this.marine.setPrimary(this.weapon); if (WEAPONS[this.weapon].kind === 'cone') preloadMelta(); if (this.weapon === 'stormbolter') preloadStormbolter(); }
     if (SECONDARIES[info.side]?.pistol && this.marine.setSidearm(true)) preloadPistol();
     this.pos = new THREE.Vector3(); this.facing = 0; this.got = false;
     this.tgt = { x: 0, y: 0, z: 0, f: 0 };
@@ -55,13 +55,15 @@ class RemoteUnit {
     const dx = this.pos.x - cam.x, dz = this.pos.z - cam.z, dd = Math.hypot(dx, dz) || 1;
     m.update(dt, {
       speed: s.speed, moveRel: s.moveRel, grounded: s.grounded, groundY: s.groundY, firing: s.firing || this.pulse > 0, ads: s.ads, reload: s.reload, aimPoint: s.aim,
-      onShot: () => { if (!this.cone) (this.pis ? playPistolAt : playShotAt)(dd, (dx * b.camRX + dz * b.camRZ) / dd, this.team === 'chaos'); },
-      onMuzzle: (origin) => {
+      onShot: () => { if (!this.cone) (this.pis ? playPistolAt : this.weapon === 'stormbolter' ? (d, p) => playStormbolterAt(d, p) : playShotAt)(dd, (dx * b.camRX + dz * b.camRZ) / dd, this.team === 'chaos'); },
+      onMuzzle: (origin, _dir, origin2) => {
         if (this.cone) return;   // o estrondo de cone vem pelo evento `bl` (RemotePlayers.blast)
         // projétil só visual: sai do cano rumo ao ponto mirado pelo outro jogador; o dano é decidido por quem atira (src/room.js)
         const fwd = new THREE.Vector3(Math.sin(this.facing), 0, Math.cos(this.facing));
         const tg = s.aim ? this.aim.clone() : origin.clone().addScaledVector(fwd, 30);
-        b.projectiles.fire(origin, tg, fwd, new THREE.Vector3(this.pos.x, 1.45, this.pos.z), this.team, 'remote', this, true, WEAPONS[this.pis ? 'boltpistol' : this.weapon]);   // owner = este jogador: o tiro não bate no próprio atirador
+        b.projectiles.fire(origin, tg, fwd, new THREE.Vector3(this.pos.x, 1.45, this.pos.z), this.team, 'remote', this, true, WEAPONS[this.pis ? 'boltpistol' : this.weapon]);
+        if (origin2) b.projectiles.fire(origin2, tg, fwd, new THREE.Vector3(this.pos.x, 1.45, this.pos.z), this.team, 'remote', this, true, WEAPONS[this.weapon]);   // 2º cano: só visual
+        // owner = este jogador: o tiro não bate no próprio atirador
       },
       onStep: (v) => { if (dd < 30) playStep(v * (1 - dd / 30)); },
     });

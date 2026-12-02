@@ -12,12 +12,20 @@ export const WEAPONS = {
   bolter: {
     id: 'bolter', name: 'Bolter', kind: 'projectile',
     desc: 'Standard-issue mass-reactive rifle. Reliable at any range, deadly in a burst.',
-    dmg: 14, dmgFar: 6, head: 2.8, range: 40, maxRange: 140, rate: 5.6, mag: 30, reload: 2.4, moveMult: 1, zoom: true,
+    // mesmo modelo da pistola: dmg = cabeça (cheia, não cai); corpo = dmg × body: 14 até 5 m, cai até 6 aos 25 m e fica assim até o alcance máximo (7 tiros perto, 17 longe)
+    dmg: 40, dmgFar: 40, head: 1, body: 0.35, bodyFar: 0.15, bodyRange: 5, bodyMax: 25, range: 40, maxRange: 140, rate: 5.6, mag: 30, reload: 2.4, moveMult: 1, zoom: true,
+  },
+  stormbolter: {
+    id: 'stormbolter', name: 'Storm Bolter', kind: 'projectile',
+    desc: 'Two bolters bolted into one frame. A hail of lighter rounds at twice the rate of fire, with a deep drum: brutal up close, wasteful at range, and it drinks ammunition.',
+    // TTK p/ 100 hp (corpo): bolter 1,25 s perto / 2,1 s a 20 m; storm bolter 0,67 s perto (11 tiros de ~10) / 2,3 s a 20 m (36 tiros de ~2,8): melhor de perto, parecido de longe; cabeça 0,2 s (4 tiros). 15 tiros/s = a cadência da rajada do som do DoW (~14/s)
+    dmg: 28, dmgFar: 28, head: 1, body: 0.35, bodyFar: 0.1, bodyRange: 5, bodyMax: 20, range: 30, maxRange: 120, rate: 15, mag: 80, reload: 3.2, moveMult: 0.9, zoom: true,
   },
   boltpistol: {
     id: 'boltpistol', name: 'Bolt Pistol', short: 'Bolt Pistol', kind: 'projectile', oneHanded: true,   // arma SECUNDÁRIA (kit 'swordpistol'): fica fora de PRIMARY_IDS
     desc: 'A one-handed sidearm: lighter, faster and shorter-ranged than the bolter, with a smaller clip. Semi-automatic.',
-    dmg: 18, dmgFar: 6, head: 2.5, range: 20, maxRange: 70, rate: 3.2, mag: 14, reload: 1.6, moveMult: 1.1, zoom: true,
+    // dmg = tiro na cabeça (cheio, não cai); corpo = dmg × body: 0.6 até 5 m, cai até 0.28 aos 25 m e fica assim até o alcance máximo (24 → 11 de dano: 5 tiros perto, 9 longe)
+    dmg: 40, dmgFar: 40, head: 1, body: 0.6, bodyFar: 0.28, bodyRange: 5, bodyMax: 25, range: 20, maxRange: 70, rate: 3.2, mag: 10, reload: 1.6, moveMult: 1.1, zoom: true,
   },
   meltagun: {
     id: 'meltagun', name: 'Meltagun', kind: 'cone',
@@ -30,7 +38,7 @@ export const WEAPONS = {
     dmg: 100, dmgFar: 15, head: 1, range: 2, maxRange: 8, cone: 14, rate: 1 / 1.6, heat: { shots: 4, lock: 3.5, delay: 2.2, cool: 5 }, moveMult: 0.7, zoom: true,
   },
 };
-export const PRIMARY_IDS = ['bolter', 'meltagun', 'multimelta'];   // armas da aba Primary (tecla 1)
+export const PRIMARY_IDS = ['bolter', 'stormbolter', 'meltagun', 'multimelta'];   // armas da aba Primary (tecla 1)
 export const WEAPON_IDS = PRIMARY_IDS;
 // Aba Secondary (tecla 2): a espada sozinha (como sempre) ou o kit espada + pistola bolter. V segue sacando a espada num golpe rápido em qualquer kit.
 export const SECONDARIES = {
@@ -49,10 +57,21 @@ export function damageAt(w, d) {
   if (!w.dmgFar || d <= w.range) return w.dmg;
   return w.dmg + (w.dmgFar - w.dmg) * ((d - w.range) / (w.maxRange - w.range));
 }
+// dano real de um acerto à distância d: cabeça = dano × head; corpo = dano × body (padrão 1), que cai de body (até w.range) a bodyFar (em w.maxRange)
+export function hitDamage(w, d, head) {
+  const base = damageAt(w, d);
+  if (head) return base * (w.head || 1);
+  if (w.body === undefined) return base;
+  const r0 = w.bodyRange ?? w.range, r1 = w.bodyMax ?? w.maxRange;   // a queda do corpo pode começar/terminar antes da do dano base
+  const t = r1 > r0 ? Math.max(0, Math.min(1, (d - r0) / (r1 - r0))) : 0;
+  return base * (w.body + ((w.bodyFar ?? w.body) - w.body) * t);
+}
 // fichas: valor + barra 0..1 (escala fixa, para comparar as armas entre si)
 export function statRows(w) {
   const rows = [
-    { label: 'Damage', text: `${w.dmg}${w.dmgFar ? ` → ${w.dmgFar}` : ''}${w.head > 1 ? ` (${Math.round(w.dmg * w.head)} head)` : ''}`, bar: Math.min(1, w.dmg / 100) },
+    { label: 'Damage', text: w.body !== undefined
+        ? `${Math.round(w.dmg * w.body)} body → ${Math.round(w.dmgFar * (w.bodyFar ?? w.body))} · ${w.dmg} head`
+        : `${w.dmg}${w.dmgFar ? ` → ${w.dmgFar}` : ''}${w.head > 1 ? ` (${Math.round(w.dmg * w.head)} head)` : ''}`, bar: Math.min(1, w.dmg / 100) },
     { label: 'Range', text: `${w.range}${w.maxRange > w.range ? `–${w.maxRange}` : ''} m`, bar: Math.min(1, w.maxRange / 140) },
   ];
   if (w.cone) rows.push({ label: 'Blast cone', text: `${w.cone * 2}°`, bar: Math.min(1, w.cone / 20) });

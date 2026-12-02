@@ -5,7 +5,7 @@ import { createMarine, loadMarines, loadWeaponAssets } from './marine.js';
 import { CHAPTERS } from './chapters.js';
 import { WEAPONS, WEAPON_IDS, SECONDARIES, SECONDARY_IDS, statRows, loadWeaponChoice, saveWeaponChoice, loadSecondaryChoice, saveSecondaryChoice, HeatState } from './weapons.js';
 import { WeaponFx } from './weapon_fx.js';
-import { initAudio, playShot, playReload, playMeltagun, playMultimelta, playMeltaImpact, preloadMelta, playPistol, preloadPistol } from './audio.js';
+import { initAudio, playShot, playReload, playMeltagun, playMultimelta, playMeltaImpact, preloadMelta, playPistol, preloadPistol, playStormbolter, preloadStormbolter } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; };
@@ -57,7 +57,7 @@ cv.addEventListener('wheel', (e) => { e.preventDefault(); dist = Math.min(9, Mat
 // ---- teste de disparo: mesmas regras do jogo (cadência, pente/recarga, calor) ----
 let spent = false, holding = false, ammo = WEAPONS[gunNow()].mag || 0, reloadT = -1, cooldown = 0, heat = null, audioOn = false;
 const isChaos = () => CHAPTERS[chapterKey].side !== 'loyalist';
-function wake() { if (audioOn) return; audioOn = true; initAudio(); preloadMelta(); preloadPistol(); }
+function wake() { if (audioOn) return; audioOn = true; initAudio(); preloadMelta(); preloadPistol(); preloadStormbolter(); }
 function resetTest() {
   const w = WEAPONS[gunNow()]; ammo = w.mag || 0; reloadT = -1; cooldown = 0; heat = w.heat ? new HeatState(w) : null;
   fx.clear();
@@ -77,7 +77,7 @@ const st = {
   speed: 0, moveRel: 0, grounded: true, groundY: 0, firing: false, ads: true, aimPoint: null, reload: -1,
   onShot() {
     const w = WEAPONS[gunNow()];
-    if (w.kind === 'projectile') { if (gunNow() === 'boltpistol') spent = true; ammo--; (gunNow() === 'boltpistol' ? playPistol : playShot)(isChaos()); if (ammo <= 0) startReload(); }
+    if (w.kind === 'projectile') { if (gunNow() === 'boltpistol') spent = true; ammo--; (gunNow() === 'boltpistol' ? playPistol : gunNow() === 'stormbolter' ? playStormbolter : playShot)(isChaos()); if (ammo <= 0) startReload(); }
     else { heat.shot(); cooldown = 1 / w.rate; (weaponId === 'multimelta' ? playMultimelta : playMeltagun)(0); }
   },
   onMuzzle() {   // a arma já está na pose de tiro: o estrondo sai agora

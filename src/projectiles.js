@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { HIT_DEFS } from './marine.js';
-import { WEAPONS, damageAt } from './weapons.js';
+import { WEAPONS, damageAt, hitDamage } from './weapons.js';
 
 // Projéteis de bolter: um traço luminoso que voa do cano até o ponto da mira e explode em faíscas ao bater.
 const SPEED = 95;        // m/s
@@ -98,7 +98,9 @@ export class Projectiles {
     if (dir.length() < 2) dir.copy(fallbackDir); // alvo colado no cano: usa a direção da câmera
     dir.normalize();
     const g = new THREE.Group();
-    g.add(new THREE.Mesh(this.coreGeo, this.coreMat), new THREE.Mesh(this.trailGeo, this.trailMat));
+    const core = new THREE.Mesh(this.coreGeo, this.coreMat), trail = new THREE.Mesh(this.trailGeo, this.trailMat);
+    core.scale.z = trail.scale.z = 0.02;   // nasce sem comprimento e cresce com a distância (ver update)
+    g.add(core, trail);
     g.position.copy(origin);
     g.lookAt(origin.clone().add(dir));
     this.scene.add(g);
@@ -207,15 +209,16 @@ export class Projectiles {
           if (!b.cosmetic && !hitAlly) {
             this.lastHead = headHit;   // lido pelo callback de abate (main.js) durante damage()
             if (b.shooter === 'player' && this.onHit) this.onHit(headHit, hitUnit);   // som de acerto (antes do dano, para o abate soar por cima)
-            { const d0 = damageAt(b.w, b.dist + hitT); hitUnit.damage(headHit ? d0 * b.w.head : d0, b.team, b.owner); }
+            hitUnit.damage(hitDamage(b.w, b.dist + hitT, headHit), b.team, b.owner);
             if (headHit && this.onHeadshot && b.shooter === 'player') this.onHeadshot(hitUnit);
           }
         }
-        if (hitTarget) { const was = hitTarget.alive; hitTarget.damage(damageAt(b.w, b.dist + hitT) * (DAMAGE / UNIT_DAMAGE)); if (was && !hitTarget.alive && this.onKill) this.onKill(hitTarget); }
+        if (hitTarget) { const was = hitTarget.alive; hitTarget.damage(hitDamage(b.w, b.dist + hitT, false) * (DAMAGE / UNIT_DAMAGE)); if (was && !hitTarget.alive && this.onKill) this.onKill(hitTarget); }   // o boneco não tem cabeça separada: sempre dano de corpo
         this.impact(p.clone().addScaledVector(b.dir, hitT), normal);
         this.scene.remove(b.g); this.bolts.splice(i, 1); continue;
       }
       p.addScaledVector(b.dir, step); b.dist += step;
+      if (b.dist < LEN_TRAIL) { b.g.children[0].scale.z = Math.max(0.02, Math.min(1, b.dist / LEN_CORE)); b.g.children[1].scale.z = Math.max(0.02, b.dist / LEN_TRAIL); }   // o rastro cresce a partir da boca (não atravessa a arma nem o corpo)
       if (b.dist > b.max) { this.scene.remove(b.g); this.bolts.splice(i, 1); }
     }
     for (let i = this.fx.length - 1; i >= 0; i--) {

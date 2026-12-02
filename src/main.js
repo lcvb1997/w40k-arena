@@ -18,7 +18,7 @@ import { Battle, GOAL, TEAM_NAME, CQ_WAIT } from './battle.js';
 import { NameTags } from './nametags.js';
 import { Net } from './net.js';
 import { RemotePlayers, SEND_HZ } from './remote.js';
-import { initAudio, playHit, playKill, playShot, playReload, playStep, playJump, playLand, playVoice, playVoiceAt, voiceBusy, playMusic, stopMusic, chainswordOn, chainswordOff, chainswordRev, playChainswordHit, playBolterDraw, playMeltagun, playMultimelta, playMeltaImpact, preloadMelta, playPistol, preloadPistol } from './audio.js';
+import { initAudio, playHit, playKill, playShot, playReload, playStep, playJump, playLand, playVoice, playVoiceAt, voiceBusy, playMusic, stopMusic, chainswordOn, chainswordOff, chainswordRev, playChainswordHit, playBolterDraw, playStormbolter, preloadStormbolter, playMeltagun, playMultimelta, playMeltaImpact, preloadMelta, playPistol, preloadPistol } from './audio.js';
 import { loadPainter, activeScheme, paintWire, chapterOfModel } from './painter.js';
 
 // O nome de usuário vem da página index.html: sem nome válido salvo, volta para lá antes de carregar qualquer coisa (levando o convite ?room=, se houver).
@@ -120,11 +120,12 @@ function say(key, cats, minGap, force = false, priority = 0) {
 projectiles.onKill = () => { killMarker(false); setTimeout(() => say('kill', ['combat'], 0, true, 2), 250); };   // matou o boneco de treino: grito de combate
 projectiles.onNearMiss = () => say('fire', ['under_fire'], 6);                          // tiro passou perto: "sob fogo"
 // o projétil sai da ponta do cano (posição do clarão) e voa até o ponto que o crosshair está mirando
-function onMuzzle(origin, barrelDir) {
+function onMuzzle(origin, barrelDir, origin2 = null) {
   // o projétil sai do cano e vai até o ponto que o crosshair está mirando
   projectiles.aimPoint(camera, _aim);
   if (WEAPONS[gunId()].kind === 'cone') { coneBlast(origin); return; }
   projectiles.fire(origin, _aim, camera.getWorldDirection(new THREE.Vector3()), player.pos.clone().setY(player.pos.y + 1.45), battle.playerTeam || 'player', 'player', battle.playerUnit, false, WEAPONS[gunId()]);
+  if (origin2) projectiles.fire(origin2, _aim, camera.getWorldDirection(new THREE.Vector3()), player.pos.clone().setY(player.pos.y + 1.45), battle.playerTeam || 'player', 'player', battle.playerUnit, true, WEAPONS[gunId()]);   // 2º cano (storm bolter): só visual, não causa dano
 }
 // meltagun / multi-melta: estrondo em cone a partir da boca do cano, na direção do crosshair (dano em todos os inimigos dentro do cone, ver Projectiles.coneBlast)
 const _bd = new THREE.Vector3(), _mz = new THREE.Vector3();
@@ -390,6 +391,7 @@ function applyPrimary() {
   primary = id; wCooldown = 0; heat = WEAPONS[id].heat ? new HeatState(WEAPONS[id]) : null;
   stopReload(); reloadT = 0; ammo = WEAPONS[id].mag || 30; ammoP = WEAPONS.boltpistol.mag;
   if (WEAPONS[id].kind === 'cone') preloadMelta();
+  if (id === 'stormbolter') preloadStormbolter();
   if (SECONDARIES[side].pistol) preloadPistol();
   if (weapon === 'pistol' && side !== 'swordpistol') { weapon = 'bolter'; marine?.setWeapon('bolter', true); }
   wfx.clear();
@@ -458,7 +460,7 @@ function onShot() {
   const w = WEAPONS[gunId()];
   if (w.kind === 'cone') { heat.shot(); wCooldown = 1 / w.rate; blastSeq++; (primary === 'multimelta' ? playMultimelta : playMeltagun)(0); return; }   // cone: sem pente, o limite é o calor
   if (semi()) { pistolSpent = true; pistolPulse = 0.12; }
-  setAmmo(curAmmo() - 1); (weapon === 'pistol' ? playPistol : playShot)(CHAPTERS[chapterKey].side !== 'loyalist'); if (curAmmo() <= 0) startReload();
+  setAmmo(curAmmo() - 1); (weapon === 'pistol' ? playPistol : primary === 'stormbolter' ? playStormbolter : playShot)(CHAPTERS[chapterKey].side !== 'loyalist'); if (curAmmo() <= 0) startReload();
 }
 function updateAmmoHud() {
   const sw = weapon === 'chainsword', w = WEAPONS[sw ? primary : gunId()], cone = !sw && w.kind === 'cone';

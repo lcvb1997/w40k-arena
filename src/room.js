@@ -6,7 +6,7 @@
 // dano máximo, alcance e cadência (+ calor nas armas de cone). `bl` = um estrondo de meltagun/multi-melta (b = nº do tiro, o = boca do cano, d = direção), repassado aos outros jogadores.
 import { CHAPTERS } from './chapters.js';
 import { sanitizeScheme } from './paint_wire.js';
-import { WEAPONS, PRIMARY_IDS, SECONDARIES, HeatState, damageAt } from './weapons.js';
+import { WEAPONS, PRIMARY_IDS, SECONDARIES, HeatState, damageAt, hitDamage } from './weapons.js';
 const HP = 100, RESPAWN_MS = 4000, REGEN_DELAY = 4000, REGEN = 12, ASSIST_MS = 10000;   // mesmos números do Battle (regenera 12/s após 4 s sem dano)
 // rede: estados de movimento vão em lotes; quem está além de NEAR_DIST (m) recebe só 1 em cada LOD_EVERY atualizações
 const STATE_FLUSH_MS = 40, NEAR_DIST = 45, LOD_EVERY = 4;
@@ -81,7 +81,7 @@ export class Room {
     if (shooter.x !== undefined && v.x !== undefined) {
       const dist = Math.hypot(shooter.x - v.x, shooter.z - v.z);
       if (dist > w.maxRange + RANGE_SLACK) return;
-      allowed = damageAt(w, Math.max(0, dist - RANGE_SLACK)) * (w.head || 1);   // cai com a distância (cone e projétil); cone tem head 1
+      allowed = hitDamage(w, Math.max(0, dist - RANGE_SLACK), !!m.h);   // o servidor confia na flag de cabeça só até o teto da cabeça; corpo vale o teto reduzido   // cai com a distância (cone e projétil); cone tem head 1
     }
     const d = Math.max(0, Math.min(allowed + 0.5, +m.d || 0)); if (!d) return;
     const from = Math.max(v.lastHit + REGEN_DELAY, v.hpAt);

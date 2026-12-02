@@ -240,6 +240,42 @@ export function playPistolAt(dist, pan = 0, chaos = false) {   // tiro de outro 
   activeOther++; src.onended = () => { activeOther--; };
   src.start(0, 0, 0.6);
 }
+// ---- Storm bolter (tools/dow/export_stormbolter.py -> public/audio/stormbolter/sb_1..5.wav): cada amostra é uma RAJADA contínua de ~2,4 s (~14 tiros/s), não um tiro.
+// Laço = 20 períodos exatos de 70,57 ms (3112 amostras) começando 3 períodos depois do 1º tiro: sem emenda audível. Jogador local: a rajada toca em laço enquanto os tiros chegam e cai com fade ~0,2 s depois do último. Outros atiradores: uma fatia curta da rajada por tiro. ----
+const SB_COUNT = 5, SB_LOOP = [0.2534, 1.6647], sbBufs = [];
+let sbLoading = null, sbCur = null, sbTimer = 0;
+function sbLoad() {
+  if (!ctx) return null;
+  if (!sbLoading) sbLoading = Promise.all(Array.from({ length: SB_COUNT }, (_, i) => fetch(`${BASE}audio/stormbolter/sb_${i + 1}.wav`).then((r) => r.arrayBuffer()).then((b) => ctx.decodeAudioData(b)).then((buf) => { sbBufs[i] = buf; }).catch(() => {})));
+  return sbLoading;
+}
+export function preloadStormbolter() { return sbLoad(); }
+function sbStop() {
+  if (!sbCur || !ctx) return;
+  const t = ctx.currentTime, g = sbCur.g.gain; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(0, t + 0.12); sbCur.src.stop(t + 0.14); sbCur = null;
+}
+export function playStormbolter() {   // chamado a cada tiro do jogador local
+  if (!ctx) return;
+  sbLoad();
+  clearTimeout(sbTimer); sbTimer = setTimeout(sbStop, 210);
+  if (sbCur) return;
+  const buf = sbBufs[Math.floor(Math.random() * SB_COUNT)] || sbBufs.find(Boolean); if (!buf) return;
+  const src = play('', { gain: 0.85 }, buf); if (!src) return;
+  src.loop = true; src.loopStart = SB_LOOP[0]; src.loopEnd = SB_LOOP[1];
+  sbCur = { src, g: src._g }; src.onended = () => { if (sbCur && sbCur.src === src) sbCur = null; };
+}
+export function stopStormbolter() { clearTimeout(sbTimer); sbStop(); }
+export function playStormbolterAt(dist, pan = 0) {   // tiro de outro atirador
+  if (!ctx || dist > 70 || activeOther >= 12) return;
+  sbLoad();
+  const buf = sbBufs[Math.floor(Math.random() * SB_COUNT)] || sbBufs.find(Boolean); if (!buf) return;
+  const src = ctx.createBufferSource(); src.buffer = buf; src.playbackRate.value = 0.95 + Math.random() * 0.1;
+  const g = ctx.createGain(); g.gain.value = 0.6 / (1 + dist / 7);
+  if (ctx.createStereoPanner) { const pn = ctx.createStereoPanner(); pn.pan.value = Math.max(-0.9, Math.min(0.9, pan)); src.connect(pn).connect(g); } else src.connect(g);
+  g.connect(ctx.destination);
+  activeOther++; src.onended = () => { activeOther--; };
+  src.start(0, 0.2 + Math.random() * 1.5, 0.11);
+}
 export function playReload(rate = 1) { return play('reload', { gain: 0.9, rate }); }
 // Sacar o bolter (tecla 1): o engatilhar do fim da recarga (reload.wav, 2,34 s em diante), cortado em bolter_draw.wav
 export function playBolterDraw() { return play('bolter_draw', { gain: 0.8 }); }
