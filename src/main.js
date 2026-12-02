@@ -609,6 +609,7 @@ const net = new Net();
 const remotes = new RemotePlayers(battle, net, () => tags.clear());
 let mp = false, sendT = 0;
 battle.nameOf = (id) => (net.player(id) ? net.player(id).name : '');
+net.alive = () => !mp || battle.playerUnit.alive;   // vai no 'rejoin' da migração de host: quem está morto tem o respawn reagendado pelo novo host
 if (import.meta.env.DEV) window.__w40k = { net, remotes, battle, player, camera, get marine() { return marine; } };   // só em dev: inspeção/teste
 const urlRoom = (new URLSearchParams(location.search).get('room') || '').toUpperCase().slice(0, 5);   // link de convite: ?room=CODIGO
 let roomOffered = false;
@@ -661,6 +662,11 @@ net.on('lobby', lobbyRender)
   .on('respawn', (m) => battle.mpRespawn(m))
   .on('score', (m) => battle.mpScore(m))
   .on('end', (m) => { if (mp) battle.mpEnd(m); })
+  .on('migrating', (on) => {   // o host saiu: a sala passa para outro jogador (alguns segundos); o jogo segue aberto
+    let n = document.getElementById('netNote');
+    if (!n) { n = document.createElement('div'); n.id = 'netNote'; n.style.cssText = 'position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:60;padding:8px 16px;background:rgba(10,12,16,.85);border:1px solid #c9a227;color:#e8d9a0;font:600 14px Barlow,sans-serif;letter-spacing:.04em;pointer-events:none;display:none'; document.body.appendChild(n); }
+    n.textContent = 'Host left — moving the room to another player…'; n.style.display = on ? 'block' : 'none';
+  })
   .on('close', () => {
     remotes.clear(); mp = false;
     if (state === 'play' || state === 'over') { if (document.pointerLockElement) document.exitPointerLock(); enterMenu(); }

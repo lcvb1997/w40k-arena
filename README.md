@@ -11,7 +11,7 @@ A browser-based, PS1-style third-person Space Marine shooter with peer-to-peer m
 - **Third-person combat** – bolter fire, reloading, jumping, running, aim zoom, hit reactions, kill feed with assists.
 - **Team deathmatch** – Imperium vs. Chaos; each kill scores a point, first team to **50** wins. Players respawn after 4 seconds and slowly regenerate health when out of combat.
 - **Command wheel** (hold `Q`) for voice-line callouts.
-- **P2P multiplayer** – the player who creates a room acts as the host (WebRTC through [PeerJS](https://peerjs.com/)); others join with a room code. No dedicated server required.
+- **P2P multiplayer** – the player who creates a room acts as the host (WebRTC through [PeerJS](https://peerjs.com/)); others join with a room code. No dedicated server required. If the host leaves or drops, the room moves to the next player (lowest id) and everyone keeps playing; the room code stays valid.
 - **Optional dedicated server** (Node + WebSocket) for hosting a permanent room.
 - **PS1 aesthetic** – low-poly models, vertex snapping/affine-style shader, scanlines and vignette.
 - **AI bots** with line-of-sight, strafing and range-keeping (currently set to `0` per side for testing, see `BOTS_PER_SIDE` in `src/battle.js`).
@@ -57,6 +57,12 @@ npm run server     # serves dist/ and a WebSocket room on port 8787
 
 Set `PORT` and `MAX_PLAYERS` environment variables to change the port (default `8787`) and player cap (default `32`).
 
+### Host migration (P2P rooms)
+
+When the host of a P2P room leaves or drops, the lowest-id player still in the room takes over: it recreates the room state (phase, score, ids) from what it already knew, opens a new PeerJS peer (`w40kroom-CODE-<id>`) and the others reconnect to it with the same ids. The original room code is claimed again by the new host, so invite links keep working. Players who were dead at that moment respawn after the usual 4 seconds; health resets to full. If nobody takes over within ~30 seconds, players are sent back to the menu as before. The dedicated server does not migrate (it *is* the room).
+
+Known limits: shots and kills in flight at the instant the host drops are lost, an unannounced network drop takes 10–30 s to be noticed, and there is no TURN server, so restrictive NATs may still fail to connect. Details in `prd.md`, section 10.
+
 ### Deployment
 
 The included GitHub Actions workflow (`.github/workflows/pages.yml`) builds and deploys the game to GitHub Pages on every push to `main`. The Vite `base` is `./`, so the build works from any sub-path.
@@ -74,7 +80,7 @@ src/select.js     Hero select screen
 src/chapters.js   Chapter / legion data
 src/marine.js     Marine model, animation and weapon
 src/world.js      Arena map and props
-src/net.js        P2P (PeerJS) and WebSocket transport
+src/net.js        P2P (PeerJS) and WebSocket transport, host migration
 src/room.js       Room / lobby logic (shared by browser host and server)
 src/audio.js      Music, SFX and voice lines
 server/           Optional dedicated Node server

@@ -1,6 +1,7 @@
 // Lógica da sala/lobby, sem rede nem DOM: roda no navegador do host (jogador que cria a sala) e também no servidor Node dedicado.
 // Cada participante entra por uma "conexão" { send(obj) }; `room.connect(conn)` devolve { message(m), close() } para alimentar com o que chega.
 // Cliente -> sala: join{name,chapter,weapon} | set{chapter?,weapon?,ready?} | start (só o host) | join_match | leave_match | st{...estado} | hit{v,d,h,b?} | bl{b,o,d}
+// Migração de host (src/net.js): o novo host chama room.restore(...) e cada jogador volta com rejoin{id,name,chapter,paint,weapon,side,ready,inMatch,alive} (mesmo id).
 // Sala -> cliente: welcome{id} | lobby{phase,host,players[]} | start | st{id,...} | gone{id} | bl{id,w,o,d} | err{msg}
 // Armas (src/weapons.js): a sala guarda a arma de cada jogador (escolhida no join/set, não muda durante a partida) e valida cada acerto por ELA, nunca pelo que o cliente diz:
 // dano máximo, alcance e cadência (+ calor nas armas de cone). `bl` = um estrondo de meltagun/multi-melta (b = nº do tiro, o = boca do cano, d = direção), repassado aos outros jogadores.
@@ -94,6 +95,9 @@ export class Room {
     v.hits.clear();
     this.sendAll({ t: 'kill', v: v.id, k: shooter.id, as, h: m.h ? 1 : 0, score: { ...this.score } });
     if (this.score[shooter.team] >= this.goal) return this.endMatch(shooter.team);
+    this.scheduleRespawn(v);
+  }
+  scheduleRespawn(v) {
     this.later(() => {
       if (this.phase !== 'play' || !v.inMatch) return;
       v.alive = true; v.hp = HP; v.lastHit = v.hpAt = 0; v.protUntil = Date.now() + 2000; this.setWeapon(v, v.weapon);
@@ -117,12 +121,35 @@ export class Room {
     for (const p of this.players.values()) if (p.q?.length) { const s = p.q; p.q = null; if (p.inMatch) p.conn.send({ t: 'sb', s }); }
   }
 
-  hostId() { return this.players.keys().next().value ?? null; }   // o mais antigo ainda conectado
+  // o host da sala: `owner` (quem roda a sala no navegador, definido após uma migração) ou, sem ele, o mais antigo ainda conectado (menor id)
+  hostId() { if (this.players.has(this.owner)) return this.owner; let b = null; for (const id of this.players.keys()) if (b === null || id < b) b = id; return b; }
 
   broadcastLobby() {
-    const m = { t: 'lobby', phase: this.phase, host: this.hostId(), players: [...this.players.values()].map(pub) };
+    if (this.holding || this.closed) return;   // sala migrada esperando os outros jogadores voltarem: a lista só sai quando todos reentrarem (ou no fim do prazo)
+    const m = { t: 'lobby', phase: this.phase, host: this.hostId(), players: [...this.players.values()].sort((a, b) => a.id - b.id).map(pub) };
     for (const p of this.players.values()) p.conn.send(m);
   }
+
+  // --- migração de host: o navegador que assumiu a sala recria o Room com o que os clientes sabiam, e os outros reentram com o mesmo id ('rejoin') ---
+  // oldMax: ids abaixo disso podem reentrar; expect: ids que se espera de volta; ms: prazo para esperar antes de liberar o lobby mesmo sem todos
+  restore({ phase, score, t0, oldMax, owner, expect, ms }) {
+    this.phase = phase; this.score = { loyal: score.loyal | 0, chaos: score.chaos | 0 }; this.t0 = t0 || Date.now();
+    this.nextId = oldMax; this.rejoinMax = oldMax; this.owner = owner;
+    this.holding = true; this.expect = new Set(expect);
+    this.holdT = setTimeout(() => this.release(), ms);
+  }
+  release() {
+    if (!this.holding) return;
+    clearTimeout(this.holdT); this.holding = false; this.expect = null;
+    this.broadcastLobby();
+  }
+  rejoined() {
+    if (this.holding) { if ([...this.expect].every((id) => this.players.has(id))) this.release(); return; }
+    this.broadcastLobby();
+  }
+  // sala encerrada (o host saiu): calada. Sem isso, ao fechar as conexões uma a uma ela mandaria lobbies cada vez menores, e os clientes
+  // que ainda estão ligados concluiriam que o jogador seguinte na fila já saiu (e cada um abriria uma sala própria na migração).
+  destroy() { this.closed = true; clearTimeout(this.holdT); for (const t of this.timers) clearTimeout(t); this.timers.clear(); clearTimeout(this.flushT); }
 
   leaveMatch(p) {
     if (!p.inMatch) return;
@@ -137,6 +164,23 @@ export class Room {
     return {
       message(m) {
         if (!m || typeof m.t !== 'string') return;
+        if (!me && m.t === 'rejoin') {   // jogador que já estava na sala antes de o host mudar: volta com o mesmo id
+          const id = m.id | 0, name = cleanName(m.name);
+          if (!room.rejoinMax || id < 1 || id >= room.rejoinMax || room.players.has(id) || name.length < 3 || [...room.players.values()].some((p) => p.name.toLowerCase() === name.toLowerCase())) return conn.send({ t: 'err', msg: 'Could not rejoin the room' });
+          me = { id, conn, name, chapter: cleanKey(m.chapter) || 'ultramarines', paint: sanitizeScheme(m.paint), ready: m.ready === true, inMatch: room.phase === 'play' && m.inMatch === true, team: 'loyal', hp: HP, alive: true, lastHit: 0, hpAt: 0, hits: new Map(), protUntil: Date.now() + 3000 };
+          me.team = teamOf(me.chapter); room.setWeapon(me, m.weapon, m.side);
+          room.players.set(id, me);
+          conn.send({ t: 'welcome', id });
+          if (room.phase === 'play') {
+            conn.send({ t: 'score', ...room.score });
+            if (me.inMatch) {
+              if (m.alive === false) { me.alive = false; me.hp = 0; room.scheduleRespawn(me); }   // estava morto: o temporizador de respawn ficou no host antigo
+              else conn.send({ t: 'hp', hp: HP, by: 0 });
+            }
+          }
+          room.rejoined();
+          return;
+        }
         if (!me) {
           if (m.t !== 'join') return;
           const name = cleanName(m.name);
@@ -187,7 +231,7 @@ export class Room {
         } else if (m.t === 'leave_match') { room.leaveMatch(me); me.ready = false; room.broadcastLobby(); }
       },
       close() {
-        if (!me) return;
+        if (!me || room.closed) return;
         room.leaveMatch(me); room.players.delete(me.id);
         if (room.players.size === 0) room.phase = 'lobby';
         room.broadcastLobby();
