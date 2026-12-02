@@ -20,6 +20,7 @@ import { Net } from './net.js';
 import { RemotePlayers, SEND_HZ } from './remote.js';
 import { initAudio, playHit, playKill, playShot, playReload, playStep, playJump, playLand, playVoice, playVoiceAt, voiceBusy, playMusic, stopMusic, chainswordOn, chainswordOff, chainswordRev, playChainswordHit, playBolterDraw, playStormbolter, preloadStormbolter, playMeltagun, playMultimelta, playMeltaImpact, preloadMelta, playPistol, preloadPistol } from './audio.js';
 import { loadPainter, activeScheme, paintWire, chapterOfModel } from './painter.js';
+import { showLoading, hideLoading } from './loading.js';
 
 // O nome de usuário vem da página index.html: sem nome válido salvo, volta para lá antes de carregar qualquer coisa (levando o convite ?room=, se houver).
 const validName = (v) => v.length >= 3 && /^[A-Za-z0-9_.\-]+$/.test(v);
@@ -185,7 +186,8 @@ function describe(key, ch) {
   $('selName').className = ch.side;
 }
 // ---- tela de nome de usuário (vem antes da seleção de personagem) ----
-$('nameBtn').addEventListener('click', () => { if (state === 'menu') location.href = './index.html'; });   // trocar o nome: volta para a página do nome
+const goTo = (url, text) => { showLoading(text); setTimeout(() => { location.href = url; }, 60); };   // loading em vez de tela preta enquanto a outra página carrega
+$('nameBtn').addEventListener('click', () => { if (state === 'menu') goTo('./index.html', 'Loading…'); });   // trocar o nome: volta para a página do nome
 // ---- modo de jogo: 'dm' (mata-mata na cidade) ou 'conquest' (mapa novo, pontos de captura) ----
 let gameMode = 'dm';
 try { if (localStorage.getItem('w40k_mode') === 'conquest') gameMode = 'conquest'; } catch { /* ok */ }
@@ -202,6 +204,7 @@ function setMode(m) {
 $('modeBtn').addEventListener('click', () => { if (state === 'menu') setMode(gameMode === 'dm' ? 'conquest' : 'dm'); });
 const cqPlaying = () => gameMode === 'conquest' && !mp;
 function enterMenu() {
+  if (starting) { starting = false; startToken++; hideLoading(); }   // voltou ao menu durante a espera da partida: cancela
   if (mp) { net.send({ t: 'leave_match' }); mp = false; remotes.clear(); }
   state = 'menu'; playMusic('menu', { gain: 0.5, loop: true });
   $('nameBtn').textContent = username;
@@ -214,16 +217,29 @@ function enterMenu() {
   show('menu', true); show('pause', false); $('hud').classList.remove('show'); $('cross').classList.remove('show'); $('ammo').classList.remove('show');
   lobbyShow(net.connected || (!!urlRoom && !roomOffered)); roomOffered = true; lobbyRender();
 }
+// A partida não começa na hora: tela de loading por MATCH_LOADING_MS (o mapa/bots são montados por trás dela e, no multiplayer, dá tempo de todos entrarem).
+// `starting` trava cliques repetidos e o 'start' da sala durante a espera; enterMenu() cancela (ex.: a conexão caiu).
+const MATCH_LOADING_MS = 1800;
+let starting = false, startToken = 0;
 function startPlay() {
+  if (starting || state === 'play') return;
+  starting = true; const token = ++startToken;
   initAudio(); stopMusic();
   lobbyShow(false);
-  state = 'play';
-  select.show(false);
-  setChapter(chapterKey);
-  camera.fov = cam.baseFov; camera.updateProjectionMatrix();
-  show('menu', false); $('hud').classList.add('show'); $('cross').classList.add('show'); $('ammo').classList.add('show');
-  beginMatch();
-  canvas.requestPointerLock();
+  try { canvas.requestPointerLock(); } catch { /* sem gesto do usuário (multiplayer): o navegador recusa; segue sem o mouse capturado */ }   // dentro do clique, antes da espera
+  showLoading(cqPlaying() ? 'Deploying to the front…' : 'Preparing the arena…', { fillMs: MATCH_LOADING_MS });
+  setTimeout(() => {
+    if (!starting || token !== startToken) return;   // cancelada durante a espera
+    starting = false;
+    state = 'play';
+    select.show(false);
+    setChapter(chapterKey);
+    camera.fov = cam.baseFov; camera.updateProjectionMatrix();
+    show('menu', false); $('hud').classList.add('show'); $('cross').classList.add('show'); $('ammo').classList.add('show');
+    beginMatch();
+    try { canvas.requestPointerLock(); } catch { /* idem */ }
+    hideLoading();
+  }, MATCH_LOADING_MS);
 }
 // ---------- Partida: 15 x 15 bots, primeiro time a GOAL abates vence ----------
 function beginMatch() {
@@ -615,7 +631,7 @@ const urlRoom = (new URLSearchParams(location.search).get('room') || '').toUpper
 let roomOffered = false;
 $('lbCode').value = urlRoom;
 function lobbyShow(on) { $('lobby').classList.toggle('show', on); $('mpBtn').style.display = on || gameMode === 'conquest' ? 'none' : ''; $('loadoutBtn').style.display = on ? 'none' : ''; $('modeBtn').style.display = on ? 'none' : ''; }   // Conquista ainda é só single player: sem botão de multiplayer
-$('loadoutBtn').addEventListener('click', () => { if (state === 'menu') location.href = './loadout.html'; });   // escolha da arma principal (src/loadout_page.js)
+$('loadoutBtn').addEventListener('click', () => { if (state === 'menu') goTo('./loadout.html', 'Loading the loadout…'); });   // escolha da arma principal (src/loadout_page.js)
 function lobbyRender() {
   const on = net.connected;
   $('lbConnect').style.display = on ? 'none' : ''; $('lbRoom').style.display = on ? 'block' : 'none';
@@ -648,7 +664,7 @@ async function lobbyEnter(how) {
 }
 net.on('lobby', lobbyRender)
   .on('start', () => { if (state === 'menu' || state === 'over') { mp = true; startPlay(); } })
-  .on('sb', (m) => { if (mp) for (const e of m.s) { try { remotes.state(e[0], e); } catch (err) { console.error(err); } } })   // lote de estados: [[id, ...d], ...]
+  .on('sb', (m) => { if (mp && state === 'play') for (const e of m.s) { try { remotes.state(e[0], e); } catch (err) { console.error(err); } } })   // lote de estados: [[id, ...d], ...]
   .on('vox', (m) => {   // fala de um aliado: volume e pan pela distância até ele
     const u = remotes.map.get(m.id); if (!u || !u.got || !u.alive || !WHEEL[m.i]) return;
     const dx = u.pos.x - battle.camPos.x, dz = u.pos.z - battle.camPos.z, dd = Math.hypot(dx, dz) || 1;
@@ -692,6 +708,7 @@ select.select(startKey);
 const painterBtn = document.getElementById('painterBtn');   // botão desativado em index.html (Army Painter em pausa)
 if (painterBtn) painterBtn.onclick = () => { location.href = `painter.html?chapter=${chapterKey}`; };
 enterMenu();   // a seleção de personagem é a primeira tela desta página (o nome já foi pedido em index.html)
+requestAnimationFrame(() => requestAnimationFrame(hideLoading));   // tudo carregado e o 1º quadro desenhado: tira a tela de loading (#boot)
 const clock = new THREE.Clock();
 let t = 0, fpsAcc = 0, fpsN = 0;
 

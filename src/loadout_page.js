@@ -5,6 +5,7 @@ import { createMarine, loadMarines, loadWeaponAssets } from './marine.js';
 import { CHAPTERS } from './chapters.js';
 import { WEAPONS, WEAPON_IDS, SECONDARIES, SECONDARY_IDS, statRows, loadWeaponChoice, saveWeaponChoice, loadSecondaryChoice, saveSecondaryChoice, HeatState } from './weapons.js';
 import { WeaponFx } from './weapon_fx.js';
+import { showLoading, hideLoading } from './loading.js';
 import { initAudio, playShot, playReload, playMeltagun, playMultimelta, playMeltaImpact, preloadMelta, playPistol, preloadPistol, playStormbolter, preloadStormbolter } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
@@ -20,7 +21,8 @@ const gunNow = () => (tab === 'secondary' && SECONDARIES[sideId].pistol ? 'boltp
 const meleeNow = () => tab === 'secondary' && !SECONDARIES[sideId].pistol;                            // aba da espada: o teste é um golpe
 
 await Promise.all([loadMarines([CHAPTERS[chapterKey].model]), loadWeaponAssets()]);
-$('load').remove();
+hideLoading();   // tela de loading (#boot): a página já está pronta
+document.querySelector('#bar a')?.addEventListener('click', () => showLoading('Back to hero select…'));   // voltar para a seleção: loading em vez de tela preta
 
 // ---- viewer ----
 const host = $('view');
