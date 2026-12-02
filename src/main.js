@@ -253,7 +253,7 @@ function beginMatch() {
     buildPointsHud();
   } else {
     setWorld(cityWorld); $('pts').classList.remove('show'); $('ptTags').classList.remove('show');
-    battle.start(teamOf(), username, !mp && !NO_BOTS, mp ? null : TRAIN_TARGET);   // single player: sem bots (?bots=1 liga o 5 x 5) e com o soldado do Caos de treino
+    battle.start(teamOf(), username, !mp);   // single player: bots dos dois lados (BOTS_PER_SIDE, src/battle.js); multiplayer: só jogadores reais. Sem boneco de treino.
   }
   tags.clear(); $('feed').textContent = '';
   cam.yaw = battle.spawnYaw; cam.pitch = 0.22;   // olha para a praça (o Imperium nasce ao sul, o Chaos ao norte)
@@ -389,8 +389,6 @@ function boardDraw() {
 }
 let firing = false;
 // ---------- Armas: 1 = bolter, 2 = Chainsword (corpo a corpo, botão esquerdo; segurar encadeia melee_1 -> 2) ----------
-const NO_BOTS = new URLSearchParams(location.search).get('bots') !== '1';   // sem bots por padrão (modo de teste); ?bots=1: partida 5 x 5 com bots
-const TRAIN_TARGET = { x: -8, z: 20, model: CHAPTERS.wordbearers.model, name: 'Training target' };   // soldado do Caos parado onde ficava o boneco de treino
 const MELEE_DAMAGE = 34, MELEE_RANGE = 2.6, MELEE_ARC = Math.PI * 0.4, MELEE_RATE = 1.5;   // 34 de dano: 3 golpes derrubam os 100 de vida do boneco (o bolter faz 10 por tiro nele)
 const MELEE_SWINGS = [['marine:melee_1', 0.2], ['marine:melee_2', 0.41]];   // melee_3 fica de fora   // [clipe, fase do clipe em que a lâmina acerta]
 let side = 'chainsword';   // secundária escolhida em /loadout.html: 'chainsword' | 'swordpistol' (kit com a pistola bolter)

@@ -49,17 +49,35 @@ function overlaps(c, x, z, r) {
   const dx = x - c.x, dz = z - c.z;
   return dx * dx + dz * dz < (c.r + r) * (c.r + r);
 }
-const blocks = (c) => c.top > 0.4 && !(c.bottom !== undefined && c.bottom >= 1.9);   // detritos baixos não bloqueiam
+// Pulo dos bots: mesma física do jogador (player.js: impulso 6 m/s, gravidade 18 -> sobe ~1,0 m; degrau de 0,35 m), então vencem obstáculos de até JUMP_MAX
+// (sacos de areia de 1,1 m, caixas baixas...). A colisão depende da altura `y` dos pés: o que está abaixo de y + 0,4 não bloqueia (dá para pisar em cima).
+const GRAVITY = 18, JUMP_V = 6.0, STEP = 0.35, JUMP_MAX = 1.3;
+const blocks = (c, y = 0) => c.top > y + 0.4 && !(c.bottom !== undefined && c.bottom >= y + 1.9);   // detritos baixos não bloqueiam
 
-function isFree(world, x, z, r) {
-  for (const c of world.near(x, z, r + 0.2)) if (blocks(c) && overlaps(c, x, z, r)) return false;
+function isFree(world, x, z, r, y = 0) {
+  for (const c of world.near(x, z, r + 0.2)) if (blocks(c, y) && overlaps(c, x, z, r)) return false;
   return true;
 }
 
-// empurra o ponto para fora de colisores (mesma ideia do jogador)
+// chão sob (x,z) alcançável a partir da altura y dos pés (topo do obstáculo mais alto que dá para pisar)
+function groundAt(world, x, z, y, r) {
+  let g = 0;
+  for (const c of world.near(x, z, r + 0.2)) if (c.top <= y + STEP && c.top > g && overlaps(c, x, z, r * 0.8)) g = c.top;
+  return g;
+}
+
+// altura do obstáculo mais alto que bloqueia em (x,z) para quem está na altura y: 0 = livre; Infinity = alto demais para pular por cima
+function hopHeight(world, x, z, y, r) {
+  let h = 0;
+  // (os colisores dos props são caixas empilhadas e quase todas têm `bottom`; o que está acima da cabeça já foi descartado por blocks)
+  for (const c of world.near(x, z, r + 0.2)) if (blocks(c, y) && overlaps(c, x, z, r)) h = Math.max(h, c.top > JUMP_MAX ? Infinity : c.top);
+  return h;
+}
+
+// empurra o ponto para fora de colisores (mesma ideia do jogador); a altura vem de p.y
 function pushOut(world, p, r) {
   for (const c of world.near(p.x, p.z, r + 0.2)) {
-    if (!blocks(c) || !overlaps(c, p.x, p.z, r)) continue;
+    if (!blocks(c, p.y) || !overlaps(c, p.x, p.z, r)) continue;
     if (c.type === 'box') {
       const cx = Math.max(c.minX, Math.min(p.x, c.maxX)), cz = Math.max(c.minZ, Math.min(p.z, c.maxZ));
       const dx = p.x - cx, dz = p.z - cz, d = Math.hypot(dx, dz);
@@ -128,6 +146,7 @@ class Bot {
     this.recovering = false; this.cover = null; this.coverT = 0;
     this.strafe = Math.random() < 0.5 ? 1 : -1; this.strafeT = 1 + Math.random() * 2;
     this.goal = null; this.goalT = 0;   // Conquista: ponto que o bot vai tomar/defender
+    this.vy = 0; this.grounded = true; this.groundY = 0;   // altura/pulo (pos.y = pés)
     this.facing = Math.random() * 6.28; this.stuckT = 0; this.avoidT = 0; this.avoidDir = Math.random() < 0.5 ? 1 : -1;
     this.acc = 0; this.eye = new THREE.Vector3(); this.aim = new THREE.Vector3(); this._to = new THREE.Vector3(); this._e2 = new THREE.Vector3();
     battle.scene.add(this.marine.root, this.marine.shadow);
@@ -138,6 +157,7 @@ class Bot {
   respawn() {
     if (this.home) this.pos.copy(this.home); else this.battle.place(this, this.team);
     this.hp = HP; this.alive = true; this.target = null; this.threat = null; this.firing = false; this.stuckT = 0; this.hits.clear();
+    this.pos.y = 0; this.vy = 0; this.grounded = true; this.groundY = 0;
     this.ammo = MAG; this.reloadT = 0; this.recovering = false; this.cover = null; this.react = 0; this.onT = 0; this.retargetT = 0; this.goal = null;
     this.marine.revive();
   }
@@ -149,7 +169,7 @@ class Bot {
       this.hits.set(owner, this.battle.time);
       if (owner.team !== this.team && owner.alive) { this.threat = owner; this.retargetT = 0; }   // revida quem atirou nele
     }
-    if (this.hp <= 0) { this.alive = false; this.deadT = RESPAWN; this.firing = false; this.marine.die(); this.battle.addKill(byTeam, owner, this); }
+    if (this.hp <= 0) { this.alive = false; this.deadT = RESPAWN; this.firing = false; this.pos.y = this.groundY; this.vy = 0; this.grounded = true; this.marine.die(); this.battle.addKill(byTeam, owner, this); }
     else this.marine.hit();
   }
 
@@ -173,14 +193,14 @@ class Bot {
     if (this.retargetT > 0 && !(this.target && !this.target.alive)) return;
     this.retargetT = 0.2 + Math.random() * 0.12;
     const b = this.battle, to = this._to;
-    this.eye.set(this.pos.x, 1.5, this.pos.z);
+    this.eye.set(this.pos.x, this.pos.y + 1.5, this.pos.z);
     if (this.threat && (!this.threat.alive || b.time - this.lastHit > 6)) this.threat = null;
     let best = null, bs = 1e9, bestSeen = false;
     for (const u of b.units) {
       if (!u.alive || u.team === this.team) continue;
       const dx = u.pos.x - this.pos.x, dz = u.pos.z - this.pos.z, d = Math.hypot(dx, dz);
       let vis = false;
-      if (d < VIEW) { to.set(dx, u.pos.y + 1.2 - 1.5, dz); const len = to.length(); vis = !b.world.raycast(this.eye, to.divideScalar(len), len - 0.5); }
+      if (d < VIEW) { to.set(dx, u.pos.y + 1.2 - this.eye.y, dz); const len = to.length(); vis = !b.world.raycast(this.eye, to.divideScalar(len), len - 0.5); }
       let s = d;
       if (vis) s -= 30;
       if (u === this.target) s -= 6;                       // histerese: não troca de alvo à toa
@@ -218,7 +238,9 @@ class Bot {
     const w = this.battle.world, L = 1.3 + speed * 0.3, base = Math.atan2(mx, mz), s = this.avoidDir;
     for (const off of [0, 0.6 * s, -0.6 * s, 1.2 * s, -1.2 * s, 1.9 * s, -1.9 * s]) {
       const a = base + off, sx = Math.sin(a), sz = Math.cos(a);
-      if (isFree(w, this.pos.x + sx * L, this.pos.z + sz * L, R)) { if (off) this.avoidDir = Math.sign(off); return [sx, sz]; }
+      const px = this.pos.x + sx * L, pz = this.pos.z + sz * L;
+      // obstáculo baixo (saco de areia, caixa...) não é desvio: o bot passa por cima pulando (ver o gatilho do pulo em update)
+      if (isFree(w, px, pz, R, this.pos.y) || (this.grounded && hopHeight(w, px, pz, this.pos.y, R) <= JUMP_MAX)) { if (off) this.avoidDir = Math.sign(off); return [sx, sz]; }
     }
     return [mx, mz];
   }
@@ -325,7 +347,21 @@ class Bot {
       const ex = this.pos.x - u.pos.x, ez = this.pos.z - u.pos.z, e2 = ex * ex + ez * ez;
       if (e2 < 1.0 && e2 > 1e-6) { const e = Math.sqrt(e2), k = (1 - e) * 0.5; this.pos.x += (ex / e) * k; this.pos.z += (ez / e) * k; }
     }
+    // pulo: obstáculo baixo no caminho (a sonda anda mais longe quanto mais rápido, para o bot já estar no alto quando chegar nele)
+    if (this.grounded && speed > 0.5) {
+      const pl = R + 0.2 + speed * 0.2, h = hopHeight(b.world, this.pos.x + mx * pl, this.pos.z + mz * pl, this.pos.y, R);
+      if (h > this.pos.y + STEP && h <= JUMP_MAX) { this.vy = JUMP_V; this.grounded = false; }
+    }
     pushOut(b.world, this.pos, R);
+    // vertical (como o jogador): cola no chão/degrau, cai de bordas, pulo com gravidade
+    {
+      const gy = this.groundY = groundAt(b.world, this.pos.x, this.pos.z, this.pos.y, R);
+      if (this.grounded) { if (this.pos.y - gy < 0.45) { this.pos.y = gy; this.vy = 0; } else this.grounded = false; }
+      if (!this.grounded) {
+        this.vy -= GRAVITY * dt; this.pos.y += this.vy * dt;
+        if (this.pos.y <= gy && this.vy <= 0) { this.pos.y = gy; this.vy = 0; this.grounded = true; }
+      }
+    }
     const moved = Math.hypot(this.pos.x - ox, this.pos.z - oz), want = speed * dt;
     if (want > 1e-4 && moved < want * 0.3) { this.stuckT += dt; if (this.stuckT > 0.5 && this.avoidT <= 0) { this.avoidT = 0.9; this.avoidDir = Math.random() < 0.5 ? 1 : -1; this.stuckT = 0; } }
     else this.stuckT = Math.max(0, this.stuckT - dt);
@@ -348,7 +384,7 @@ class Bot {
     const step = this.acc; this.acc = 0;
     const b = this.battle;
     this.marine.update(step, {
-      speed, moveRel, grounded: true, groundY: 0, firing, ads: false, aimPoint: this.target ? this.aim : null,
+      speed, moveRel, grounded: this.grounded, groundY: this.groundY, firing, ads: false, aimPoint: this.target ? this.aim : null,
       reload: this.reloadT > 0 ? 1 - this.reloadT / RELOAD : -1,
       onShot: () => {
         const dx = this.pos.x - cam.x, dz = this.pos.z - cam.z, dd = Math.hypot(dx, dz) || 1; playShotAt(dd, (dx * b.camRX + dz * b.camRZ) / dd, this.team === 'chaos');
@@ -361,7 +397,7 @@ class Bot {
         const settle = 1 + 1.2 * Math.exp(-this.onT / 1.1), mv = speed > 1.5 ? 1.25 : 1;
         const sd = (0.12 + dist * 0.022) * (2.0 - this.skill) * settle * mv;
         const tg = this.aim.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2 * sd, (Math.random() - 0.5) * sd, (Math.random() - 0.5) * 2 * sd));
-        b.projectiles.fire(origin, tg, tg.clone().sub(origin).normalize(), this.eye.set(this.pos.x, 1.45, this.pos.z), this.team, 'bot', this);
+        b.projectiles.fire(origin, tg, tg.clone().sub(origin).normalize(), this.eye.set(this.pos.x, this.pos.y + 1.45, this.pos.z), this.team, 'bot', this);
       },
     });
   }

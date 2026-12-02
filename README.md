@@ -14,7 +14,7 @@ A browser-based, PS1-style third-person Space Marine shooter with peer-to-peer m
 - **P2P multiplayer** – the player who creates a room acts as the host (WebRTC through [PeerJS](https://peerjs.com/)); others join with a room code. No dedicated server required. If the host leaves or drops, the room moves to the next player (lowest id) and everyone keeps playing; the room code stays valid.
 - **Optional dedicated server** (Node + WebSocket) for hosting a permanent room.
 - **PS1 aesthetic** – low-poly models, vertex snapping/affine-style shader, scanlines and vignette.
-- **AI bots** with line-of-sight, strafing and range-keeping (currently set to `0` per side for testing, see `BOTS_PER_SIDE` in `src/battle.js`).
+- **AI bots** with line-of-sight, strafing and range-keeping fill the teams in single player (5 per side by default, see `BOTS_PER_SIDE` in `src/battle.js`); multiplayer rooms have real players only.
 
 ## Controls
 
