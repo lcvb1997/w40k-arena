@@ -113,7 +113,13 @@
   #ammo.cone.empty #heatFill { animation: heatblink .3s steps(2) infinite; }
   @keyframes heatblink { 50% { opacity:.35; } }
   #ammo.melee .n { font-size:26px; } #ammo.melee .n small { display:none; }
-  #cross.reload i:not(.d) { opacity:.35; }
+  #cross.reload i { display:none; }
+  /* medidor de recarga: círculo que se completa no lugar da mira */
+  #crossRing { position:absolute; left:-18px; top:-18px; width:36px; height:36px; display:none; transform:rotate(-90deg); overflow:visible; filter:drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000); }
+  #cross.reload #crossRing { display:block; }
+  #crossRing circle { fill:none; stroke-width:3; }
+  #crossRing .bg { stroke:rgba(0,0,0,.55); }
+  #crossRing .fg { stroke:#f1e3b0; stroke-linecap:butt; stroke-dasharray:94.25; stroke-dashoffset:94.25; }
   /* armas de cone: o aro mostra a abertura do cone do estrondo (meltagun fechado e fino, multi-melta largo) */
   #cross.w-meltagun, #cross.w-multimelta { --g:14px; }
   #cross.w-meltagun::after, #cross.w-multimelta::after { content:''; position:absolute; left:calc(-1 * var(--r)); top:calc(-1 * var(--r)); width:calc(2 * var(--r)); height:calc(2 * var(--r)); border:1px solid rgba(255,150,70,.75); border-radius:50%; box-shadow:0 0 0 1px #000a; }
@@ -277,7 +283,7 @@
   <div><button id="change" class="ghost">Change marine</button></div>
 </div>
 
-<div id="cross"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i><i class="d"></i></div>
+<div id="cross"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i><i class="d"></i><svg id="crossRing" viewBox="0 0 36 36"><circle class="bg" cx="18" cy="18" r="15"/><circle class="fg" id="crossRingFg" cx="18" cy="18" r="15"/></svg></div>
 <div id="hm"><b></b><b></b><b></b><b></b></div>
 
 <div id="score"><div class="row">

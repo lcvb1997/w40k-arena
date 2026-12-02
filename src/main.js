@@ -758,6 +758,7 @@ function frame() {
   $('cross').classList.toggle('fire', state === 'play' && bolterFiring());
   for (const id of ['meltagun', 'multimelta']) $('cross').classList.toggle(`w-${id}`, state === 'play' && weapon === 'bolter' && primary === id);   // mira por arma
   $('cross').classList.toggle('reload', reloadT > 0);
+  if (reloadT > 0) $('crossRingFg').style.strokeDashoffset = (94.25 * Math.max(0, reloadT / reloadTime())).toFixed(2);   // círculo de recarga: completa conforme a recarga avança
   $('cross').classList.toggle('ads', cam.zoomWant > 0 && state === 'play');
   if (state !== 'play') cam.zoomWant = 0;
   $('cross').style.display = state === 'over' ? 'none' : '';
