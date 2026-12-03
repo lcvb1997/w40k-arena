@@ -11,6 +11,8 @@ const room = (params.get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').
 let next = params.get('next') || (room ? `?room=${room}` : '');
 if (!/^\?[A-Za-z0-9=&_.\-]*$/.test(next)) next = '';   // só uma query string (nunca uma URL): evita redirecionamento aberto
 
+try { history.replaceState(null, '', location.pathname.replace(/[^/]*$/, '')); } catch { /* ok */ }   // a barra de endereço mostra só o domínio (os parâmetros já foram lidos acima)
+
 function confirmName() {
   const v = $('nameInput').value.trim();
   if (v.length < 3) { $('nameErr').textContent = 'At least 3 characters'; return; }

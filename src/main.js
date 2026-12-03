@@ -703,6 +703,7 @@ battle.nameOf = (id) => (net.player(id) ? net.player(id).name : '');
 net.alive = () => !mp || battle.playerUnit.alive;   // vai no 'rejoin' da migração de host: quem está morto tem o respawn reagendado pelo novo host
 if (import.meta.env.DEV) window.__w40k = { net, remotes, battle, player, camera, get marine() { return marine; } };   // só em dev: inspeção/teste
 const urlRoom = (new URLSearchParams(location.search).get('room') || '').toUpperCase().slice(0, 5);   // link de convite: ?room=CODIGO
+try { history.replaceState(null, '', location.pathname.replace(/[^/]*$/, '')); } catch { /* ok */ }   // a barra de endereço mostra só o domínio (o ?room= já foi lido acima)
 let roomOffered = false;
 $('lbCode').value = urlRoom;
 function lobbyShow(on) { $('lobby').classList.toggle('show', on); $('mpBtn').style.display = on ? 'none' : ''; $('loadoutBtn').style.display = on ? 'none' : ''; $('modeBtn').style.display = on && net.connected && !net.isHost ? 'none' : ''; }   // na sala só o host vê o botão de modo
@@ -776,7 +777,7 @@ $('mpBtn').addEventListener('click', () => { if (state === 'menu') { lobbyShow(t
 $('lbCreate').addEventListener('click', () => lobbyEnter('host'));
 $('lbJoin').addEventListener('click', () => lobbyEnter('join'));
 $('lbCode').addEventListener('keydown', (e) => { e.stopPropagation(); if (e.code === 'Enter' || e.code === 'NumpadEnter') lobbyEnter('join'); });
-$('lbCopy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(`${location.origin}${location.pathname}?room=${net.code}`); $('lbCopy').textContent = 'Copied!'; setTimeout(() => { $('lbCopy').textContent = 'Copy link'; }, 1500); } catch {} });
+$('lbCopy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(`${location.origin}${location.pathname.replace(/[^/]*$/, '')}select.html?room=${net.code}`); $('lbCopy').textContent = 'Copied!'; setTimeout(() => { $('lbCopy').textContent = 'Copy link'; }, 1500); } catch {} });
 $('lbReady').addEventListener('click', () => { const me = net.me(); if (me) net.send({ t: 'set', ready: !me.ready }); });
 $('lbStart').addEventListener('click', () => net.send({ t: net.lobby.phase === 'play' ? 'join_match' : 'start' }));
 $('lbClose').addEventListener('click', () => { net.close(); remotes.clear(); mp = false; lobbyShow(false); lobbyRender(); });

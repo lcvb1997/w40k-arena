@@ -205,6 +205,7 @@ addEventListener('keydown', (e) => { if (e.code === 'Space' && !e.repeat) { e.pr
 addEventListener('keyup', (e) => { if (e.code === 'Space') release(); });
 addEventListener('blur', release);
 
+if (window.parent === window) { try { history.replaceState(null, '', location.pathname.replace(/[^/]*$/, '')); } catch { /* ok */ } }   // barra de endereço só com o domínio
 // aberta de dentro da partida (iframe em select.html): o botão vira "Return to the battle" e só avisa a página-mãe
 if (new URLSearchParams(location.search).get('embed') === '1' && window.parent !== window) {
   const back = $('back'); back.textContent = '← Return to the battle';
