@@ -4,7 +4,7 @@ import { createMarine, loadMarines, loadWeaponAssets } from './marine.js';
 import { WEAPONS, PRIMARY_IDS, SIDEARMS, MELEES, HeatState, plasmaShot, loadWeaponChoice, loadSidearmChoice, loadMeleeChoice } from './weapons.js';
 import { WeaponFx } from './weapon_fx.js';
 import { buildWorld, ENV_NAMES, GROUND_TEX } from './world.js';
-import { loadEnv } from './env.js';
+import { loadEnv, updateEnvLod } from './env.js';
 import { buildConquestWorld, CQ_POINTS, CQ_COLORS } from './conquest_map.js';
 import { CQ } from './conquest.js';
 import { drawMap, pickOption } from './map_view.js';
@@ -21,6 +21,7 @@ import { RemotePlayers, SEND_HZ } from './remote.js';
 import { plasmaChargeStart, plasmaChargeStop, initAudio, playHit, playKill, playShot, playReload, playStep, playJump, playLand, playVoice, playVoiceAt, voiceBusy, playMusic, stopMusic, chainswordOn, chainswordOff, chainswordRev, playChainswordHit, playBolterDraw, playStormbolter, preloadStormbolter, playMeltagun, playMultimelta, playMeltaImpact, preloadMelta, playPistol, preloadPistol, playPowerSword, preloadPowerSword } from './audio.js';
 import { loadPainter, activeScheme, paintWire, chapterOfModel } from './painter.js';
 import { showLoading, hideLoading } from './loading.js';
+import { createPerf } from './perf.js';
 
 // O nome de usuário vem da página index.html: sem nome válido salvo, volta para lá antes de carregar qualquer coisa (levando o convite ?room=, se houver).
 const validName = (v) => v.length >= 3 && /^[A-Za-z0-9_.\-]+$/.test(v);
@@ -29,7 +30,7 @@ const validName = (v) => v.length >= 3 && /^[A-Za-z0-9_.\-]+$/.test(v);
   if (!validName(saved)) { location.replace(`./index.html${location.search ? `?next=${encodeURIComponent(location.search)}` : ''}`); await new Promise(() => {}); }
 }
 
-const RES_H = 288; // altura interna do render (o canvas é ampliado em blocos duros: visual PS1). 720 = nítido, 288 = bem pixelado
+let RES_H = 288; // altura interna do render (o canvas é ampliado em blocos duros: visual PS1). 720 = nítido, 288 = bem pixelado
 
 const canvas = document.getElementById('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -38,6 +39,7 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(70, 16 / 9, 0.1, 320);
+const perf = createPerf(renderer, scene, camera);   // overlay de desempenho: ?perf na URL ou F3; F4 = triângulos por malha (src/perf.js)
 const env = await loadEnv(ENV_NAMES, { textures: GROUND_TEX });   // peças e texturas reais do DoW (public/models/env)
 // os mapas ficam em grupos separados: o da cidade (mata-mata) e o da Conquista (criado na primeira vez que se joga); só um fica visível
 const cityRoot = new THREE.Group(); scene.add(cityRoot);
@@ -77,6 +79,7 @@ const battle = new Battle(scene, world, projectiles, player, {
   onPlayerRespawn: () => { reloadT = 0; applyPrimary(); cam.yaw = battle.spawnYaw; cam.pitch = 0.22; document.getElementById('dead').classList.remove('show'); say('respawn', ['respawn'], 0, true); },   // fala de respawn
   onEnd: (winner, time) => endMatch(winner, time),
   onPoint: (e) => pointToast(e),
+  onDeployRequest: () => net.send({ t: 'deploy' }),   // multiplayer: a sala exige a espera e responde com o respawn
   onRemoteHit: (u, n) => { net.send({ t: 'hit', v: u.id, d: n, h: projectiles.lastHead ? 1 : 0, c: projectiles.lastTier | 0, b: blastSeq, w: weapon === 'pistol' ? sidearm : weapon === 'chainsword' ? 'melee' : undefined }); u.marine.hit(); },   // b: nº do estrondo (armas de cone: vários alvos por tiro)   // multiplayer: o host aplica o dano
 });
 const tags = new NameTags(document.getElementById('tags'));
@@ -151,6 +154,8 @@ function resize() {
 }
 window.addEventListener('resize', resize);
 resize();
+// diagnóstico de desempenho (só com o overlay ligado): F5 alterna a resolução interna 288 <-> 144. Se o FPS não mudar, o gargalo não são os pixels
+window.addEventListener('keydown', (e) => { if (e.code === 'F5' && perf.on) { e.preventDefault(); RES_H = RES_H === 288 ? 144 : 288; resize(); } });
 
 // ---------- Estado ----------
 let state = 'name'; // name | menu | play | over
@@ -195,6 +200,8 @@ try { if (localStorage.getItem('w40k_mode') === 'conquest') gameMode = 'conquest
 function setWorld(w) {
   world = w; player.world = w; cam.world = w; projectiles.world = w; battle.world = w;
   cityRoot.visible = w === cityWorld; if (cqRoot) cqRoot.visible = w !== cityWorld;
+  // no menu a cidade não aparece (só o palco do seletor); as luzes do mundo ficam, porque iluminam o palco
+  for (const c of cityRoot.children) c.visible = state !== 'menu' || c.isLight;
 }
 function setMode(m) {
   gameMode = m; try { localStorage.setItem('w40k_mode', m); } catch { /* ok */ }
@@ -202,8 +209,13 @@ function setMode(m) {
   $('modeBtn').classList.toggle('cq', m === 'conquest');
   lobbyShow($('lobby').classList.contains('show'));
 }
-$('modeBtn').addEventListener('click', () => { if (state === 'menu') setMode(gameMode === 'dm' ? 'conquest' : 'dm'); });
-const cqPlaying = () => gameMode === 'conquest' && !mp;
+$('modeBtn').addEventListener('click', () => {
+  if (state !== 'menu' || (net.connected && !net.isHost)) return;   // na sala só o host escolhe o modo
+  setMode(gameMode === 'dm' ? 'conquest' : 'dm');
+  if (net.connected) net.send({ t: 'set', mode: gameMode });
+});
+let matchMode = 'dm';   // modo da partida em curso: no single player é o escolhido no botão; no multiplayer vem da sala (mensagem 'start')
+const cqPlaying = () => matchMode === 'conquest';
 function enterMenu() {
   if (starting) { starting = false; startToken++; hideLoading(); }   // voltou ao menu durante a espera da partida: cancela
   if (mp) { net.send({ t: 'leave_match' }); mp = false; remotes.clear(); }
@@ -224,6 +236,7 @@ const MATCH_LOADING_MS = 1800;
 let starting = false, startToken = 0;
 function startPlay() {
   if (starting || state === 'play') return;
+  if (!mp) matchMode = gameMode;
   starting = true; const token = ++startToken;
   initAudio(); stopMusic();
   lobbyShow(false);
@@ -250,7 +263,7 @@ function beginMatch() {
   if (cqPlaying()) {   // Conquista: mapa novo, pontos de captura e bots dos dois lados (o mapa é criado na primeira partida)
     if (!cqWorld) { cqRoot = new THREE.Group(); scene.add(cqRoot); cqWorld = buildConquestWorld(cqRoot, env); }
     setWorld(cqWorld); player.reset();
-    battle.start(teamOf(), username, true, null, { world: cqWorld, points: CQ_POINTS, botsPerSide: 8 });
+    battle.start(teamOf(), username, !mp, null, { world: cqWorld, points: CQ_POINTS, botsPerSide: 8 });
     buildPointsHud();
   } else {
     setWorld(cityWorld); $('pts').classList.remove('show'); $('ptTags').classList.remove('show');
@@ -583,6 +596,10 @@ function pointToast(e) {
   el.textContent = e.type === 'capture' ? `${e.point.name} ${mine ? 'captured' : 'lost to the enemy'}` : `${e.point.name} ${mine ? 'lost' : 'neutralised'}`;
   el.style.color = e.type === 'capture' ? hex(CQ_COLORS[e.team]) : '#d8cfc0';
   el.classList.remove('go'); void el.offsetWidth; el.classList.add('go');
+  if (!mine || state !== 'play' || battle.playerDead) return;
+  if (e.type === 'capture') {   // zona capturada: grito de captura e, quando termina, a fala de moral restaurada
+    playVoice(...voiceWho(), ['strategic_point_capture'], { priority: 2 }).then((d) => { if (d) setTimeout(() => { if (state === 'play' && !battle.playerDead) playVoice(...voiceWho(), ['morale_restored'], { priority: 1 }); }, d * 1000 + 150); });
+  } else playVoice(...voiceWho(), ['morale'], { priority: 2 });   // zona perdida: moral abalada
 }
 // ---- mapa tático (M): você, aliados, pontos de controle e inimigos avistados ----
 function mapSet(on) { $('map').classList.toggle('show', on); }
@@ -596,7 +613,7 @@ function beginDeploy(by) {
 }
 function doDeploy() {
   if (!deploying() || battle.playerUnit.deadT > 0 || !deploySel) return;
-  if (battle.deploy(deploySel)) { canvas.requestPointerLock(); mapSet(false); $('map').classList.remove('dep'); }   // o clique conta como gesto: o mouse volta a ser capturado
+  if (battle.deploy(deploySel)) { if (!mp) canvas.requestPointerLock(); mapSet(false); $('map').classList.remove('dep'); }   // o clique conta como gesto: o mouse volta a ser capturado
 }
 $('deployBtn').addEventListener('click', doDeploy);
 $('mapCv').addEventListener('click', (e) => {
@@ -607,7 +624,7 @@ $('mapCv').addEventListener('click', (e) => {
 window.addEventListener('keydown', (e) => { if (e.code === 'Enter' && !e.repeat) doDeploy(); });
 function updateMap() {
   if (state !== 'play') { mapSet(false); $('map').classList.remove('dep'); return; }
-  const dep = deploying() && battle.playerUnit.deadT <= CQ_WAIT;   // caído: primeiro se vê o corpo; o mapa entra quando restam CQ_WAIT s
+  const dep = deploying() && battle.playerUnit.deadT <= CQ_WAIT && !battle.pendingDeploy;   // pedido enviado à sala: espera o respawn sem reabrir o mapa   // caído: primeiro se vê o corpo; o mapa entra quando restam CQ_WAIT s
   if (deploying() && !dep) { mapSet(false); $('map').classList.remove('dep'); return; }
   if (dep && !deployOpened) { deployOpened = true; if (document.pointerLockElement) document.exitPointerLock(); wheelSet(false); }
   $('map').classList.toggle('dep', dep);
@@ -669,13 +686,15 @@ if (import.meta.env.DEV) window.__w40k = { net, remotes, battle, player, camera,
 const urlRoom = (new URLSearchParams(location.search).get('room') || '').toUpperCase().slice(0, 5);   // link de convite: ?room=CODIGO
 let roomOffered = false;
 $('lbCode').value = urlRoom;
-function lobbyShow(on) { $('lobby').classList.toggle('show', on); $('mpBtn').style.display = on || gameMode === 'conquest' ? 'none' : ''; $('loadoutBtn').style.display = on ? 'none' : ''; $('modeBtn').style.display = on ? 'none' : ''; }   // Conquista ainda é só single player: sem botão de multiplayer
+function lobbyShow(on) { $('lobby').classList.toggle('show', on); $('mpBtn').style.display = on ? 'none' : ''; $('loadoutBtn').style.display = on ? 'none' : ''; $('modeBtn').style.display = on && net.connected && !net.isHost ? 'none' : ''; }   // na sala só o host vê o botão de modo
 $('loadoutBtn').addEventListener('click', () => { if (state === 'menu') goTo('./loadout.html', 'Loading the loadout…'); });   // escolha da arma principal (src/loadout_page.js)
 function lobbyRender() {
   const on = net.connected;
   $('lbConnect').style.display = on ? 'none' : ''; $('lbRoom').style.display = on ? 'block' : 'none';
   $('start').style.display = on ? 'none' : '';   // conectado: quem inicia a partida é o host pelo painel
   if (!on) return;
+  if (net.isHost && net.lobby.mode && net.lobby.mode !== gameMode && net.lobby.phase === 'lobby') setMode(net.lobby.mode);   // host que assumiu a sala numa migração: segue o modo dela
+  $('modeBtn').style.display = net.isHost ? '' : 'none';
   $('lbCodeShow').textContent = net.code || '';
   const L = net.lobby, me = net.me(), list = $('lbList'); list.textContent = '';
   for (const p of L.players) {
@@ -691,18 +710,21 @@ function lobbyRender() {
   $('lbStart').style.display = joinable || (!inPlay && net.isHost) ? '' : 'none';
   $('lbStart').textContent = joinable ? 'Join match' : 'Start match';
   const rdy = L.players.filter((p) => p.ready).length;
-  $('lbHint').textContent = inPlay ? 'Match in progress' : `${rdy}/${L.players.length} ready · starts when everyone is ready${net.isHost ? ' (or press Start)' : ''} · pick your marine with ← → · Leave if you don't want to play`;
+  const modeTxt = (inPlay ? net.matchMode : L.mode) === 'conquest' ? 'Conquest' : 'Deathmatch';
+  $('lbHint').textContent = inPlay ? `Match in progress · ${modeTxt}` : `Mode: ${modeTxt} · ${rdy}/${L.players.length} ready · starts when everyone is ready${net.isHost ? ' (or press Start)' : ''} · pick your marine with ← → · Leave if you don't want to play`;
 }
 async function lobbyEnter(how) {
   $('lbErr').textContent = ''; $('lbJoin').disabled = $('lbCreate').disabled = true;
   $(how === 'host' ? 'lbCreate' : 'lbJoin').textContent = 'Connecting…';
   try { await (how === 'host' ? net.host(username, chapterKey) : net.join($('lbCode').value, username, chapterKey)); }
   catch (e) { $('lbErr').textContent = e.message; }
+  if (how === 'host' && net.connected) net.send({ t: 'set', mode: gameMode });   // a sala nasce com o modo escolhido no botão
   $('lbCreate').textContent = 'Create room'; $('lbJoin').textContent = 'Join';
   $('lbJoin').disabled = $('lbCreate').disabled = false; lobbyRender();
 }
 net.on('lobby', lobbyRender)
-  .on('start', () => { if (state === 'menu' || state === 'over') { mp = true; startPlay(); } })
+  .on('start', (m) => { if (state === 'menu' || state === 'over') { mp = true; matchMode = m.mode === 'conquest' ? 'conquest' : 'dm'; startPlay(); } })
+  .on('cq', (m) => { if (mp) battle.mpCq(m); })
   .on('sb', (m) => { if (mp && state === 'play') for (const e of m.s) { try { remotes.state(e[0], e); } catch (err) { console.error(err); } } })   // lote de estados: [[id, ...d], ...]
   .on('vox', (m) => {   // fala de um aliado: volume e pan pela distância até ele
     const u = remotes.map.get(m.id); if (!u || !u.got || !u.alive || !WHEEL[m.i]) return;
@@ -751,8 +773,19 @@ requestAnimationFrame(() => requestAnimationFrame(hideLoading));   // tudo carre
 const clock = new THREE.Clock();
 let t = 0, fpsAcc = 0, fpsN = 0;
 
+// limite de quadros: 30 FPS por padrão (estética PS1 e ritmo estável em placa fraca). ?fps=60 muda; ?fps=0 libera
+const FPS_CAP = (() => { const m = /[?&]fps=(\d+)/.exec(location.search); return m ? +m[1] : 30; })();
+const FRAME_MS = FPS_CAP > 0 ? 1000 / FPS_CAP : 0;
+let nextFrameT = 0;
+
 function frame() {
   requestAnimationFrame(frame);
+  if (FRAME_MS) {   // pula os quadros que sobram (telas de 60/144 Hz): lógica e render rodam juntos, a 30 por segundo
+    const now = performance.now();
+    if (now < nextFrameT - 1.5) return;
+    nextFrameT = now - nextFrameT > FRAME_MS * 2 ? now + FRAME_MS : nextFrameT + FRAME_MS;   // se atrasou muito, recomeça o relógio em vez de acumular dívida
+  }
+  perf.begin();
   const dt = Math.min(clock.getDelta(), 0.05);
   t += dt;
 
@@ -769,6 +802,7 @@ function frame() {
 
   // câmera ANTES do marine: o ponto do crosshair e o tiro precisam da pose atual da câmera (antes ela ficava 1 quadro atrasada)
   if (state !== 'menu' && state !== 'name') { cam.update(dt, player.pos); camera.updateMatrixWorld(true); }
+  perf.mark('player+cam');
   let moveRel = 0;   // fora do bloco: também é enviado aos outros jogadores (multiplayer)
   if (marine) {
   marine.root.position.copy(player.pos);
@@ -789,6 +823,7 @@ function frame() {
     reload: reloadT > 0 ? 1 - reloadT / reloadTime() : -1,   // progresso da animação de recarga (0..1)
   });
   }
+  perf.mark('marine');
   if (mp && marine && net.connected && state === 'play') {   // posição/animação para os outros jogadores (20 Hz)
     sendT -= dt;
     if (sendT <= 0) {
@@ -802,8 +837,11 @@ function frame() {
   }
   meleeTick();
   if (marine) { if (battle.playerDead && !marine.dead) marine.die(); else if (!battle.playerDead && marine.dead) marine.revive(); }   // caído: animação de morte do DoW
+  perf.mark('rede+melee');
   battle.update(dt, camera, state === 'play');
+  perf.mark('battle(bots)');
   if (state === 'play') projectiles.update(dt);
+  perf.mark('projectiles');
   if (state === 'play') {   // armas de cone: intervalo entre tiros, calor e vapor da ventilação
     wCooldown = Math.max(0, wCooldown - dt);
     if (heat) heat.update(dt);
@@ -817,11 +855,17 @@ function frame() {
     const ventPl = sheat && sheat.locked && weapon === 'pistol';
     if (marine && !battle.playerDead && ((heat && heat.locked && weapon === 'bolter') || ventPl)) { marine.muzzleWorld(_mz); marine.barrelDir(_bd); wfx.vent(true, _mz, _bd, dt); } else wfx.vent(false);
   }
+  perf.mark('armas');
   wfx.update(dt);
+  perf.mark('weapon_fx');
   updateScoreHud();
   updateMap();
+  perf.mark('hud+mapa');
   tags.update(dt, camera, battle, state === 'play');
+  perf.mark('nametags');
   world.update(t, camera);
+  updateEnvLod(camera.position, dt);   // blocos de cenário distantes trocam para a malha simplificada (src/env.js)
+  perf.mark('world');
   pistolPulse = Math.max(0, pistolPulse - dt);
   if (state === 'play' && reloadT > 0) { reloadT -= dt; if (reloadT <= 0) { reloadT = 0; setAmmo(magSize()); } }
   updateAmmoHud();
@@ -837,7 +881,9 @@ function frame() {
     select.update(dt, t); // o seletor posiciona a própria câmera
   }
 
+  perf.beginRender();
   renderer.render(scene, camera);
+  perf.end();
 
   // HUD
   fpsAcc += dt; fpsN++;

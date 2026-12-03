@@ -44,6 +44,8 @@
   /* visão geral: só o título; em foco (clicou num marine): descrição à direita, botões de voltar e entrar */
   #menu #selName, #menu #selMotto, #menu #selDesc, #menu #backBtn, #menu #start { display:none; }
   #menu.focus #selName, #menu.focus #selMotto, #menu.focus #selDesc { display:block; }
+  #selBanner { display:none; position:absolute; left:47vw; top:32vh; height:40vh; width:auto; aspect-ratio:64/112; image-rendering:pixelated; pointer-events:none; filter:drop-shadow(0 6px 10px rgba(0,0,0,.7)); }
+  #menu.focus #selBanner { display:block; }
   #menu.focus #facBtn { display:none; }
   #menu.focus #backBtn { display:block; } #menu.focus #start { display:block; }
   #menu.focus #selTop { position:absolute; right:6vw; top:50%; transform:translateY(-50%); margin:0 !important; text-align:left; width:min(440px,38vw); max-width:none;
@@ -257,6 +259,7 @@
 <div class="vignette"></div><div class="scan"></div>
 
 <div id="menu" class="overlay">
+  <canvas id="selBanner" width="64" height="112"></canvas>
   <div id="selTop">
     <div class="pre" id="selPre">Choose your Space Marine</div>
     <div id="facTitle" class="fac" hidden>Space Marines · Imperium</div>

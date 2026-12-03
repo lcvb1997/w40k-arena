@@ -29,7 +29,34 @@ export async function loadEnv(names, { visual = true, info = null, textures = []
       })),
     ]);
   }
-  return { info, models, tex, visual };
+  // LOD: versões com ~40% dos triângulos (tools/blender/decimate_env.py), só geometria; lod/index.json lista as peças que têm
+  const lod = new Map();
+  if (visual && LOD_ON) {
+    try {
+      const have = new Set(await (await fetch(BASE + 'lod/index.json')).json()), loader = new GLTFLoader();
+      await Promise.all([...new Set(names)].filter((n) => have.has(n) && models.has(n)).map(async (n) => {
+        try { lod.set(n, (await loader.loadAsync(`${BASE}lod/${n}.glb`)).scene); } catch { /* sem LOD desta peça: usa a original */ }
+      }));
+    } catch { /* sem pasta lod */ }
+  }
+  return { info, models, tex, visual, lod };
+}
+
+// ---- LOD por distância dos blocos de cenário ----
+export const LOD_ON = typeof location === 'undefined' || !/[?&]nolod\b/.test(location.search);   // ?nolod desliga (para comparar no overlay ?perf)
+const LOD_DIST = 70;             // m: blocos com o centro além disso usam a malha simplificada
+const lodBlocks = [];            // { near, far, c: centro/raio do bloco }
+const _c = new THREE.Vector3();
+let lodT = 0;
+// chamar todo quadro com a posição da câmera; reavalia 5x por segundo
+export function updateEnvLod(camPos, dt) {
+  if ((lodT -= dt) > 0) return;
+  lodT = 0.2;
+  for (const b of lodBlocks) {
+    _c.copy(b.center).applyMatrix4(b.near.matrixWorld);
+    const far = _c.distanceTo(camPos) > LOD_DIST;
+    if (b.far.visible !== far) { b.far.visible = far; b.near.visible = !far; }
+  }
 }
 
 // peças cuja origem (y=0 do modelo) é o chão: a fundação enterrada fica abaixo de y=0 e não deve levantar a parede
@@ -194,15 +221,37 @@ export function createEnv(scene, solids, env) {
         if (!buckets.has(k)) buckets.set(k, []);
         buckets.get(k).push(mtx);
       }
-      root.traverse((o) => {
-        if (!o.isMesh) return;
+      // LOD só vale se tiver as mesmas malhas e a mesma caixa da original (senão a peça "pularia" ao trocar)
+      const meshes = []; root.traverse((o) => { if (o.isMesh) meshes.push(o); });
+      let lodMeshes = null;
+      const lodRoot = env.lod?.get(name);
+      if (lodRoot) {
+        lodRoot.updateMatrixWorld(true);
+        const lm = []; lodRoot.traverse((o) => { if (o.isMesh) lm.push(o); });
+        const b1 = new THREE.Box3().setFromObject(root), b2 = new THREE.Box3().setFromObject(lodRoot);
+        const ok = lm.length === meshes.length && b1.min.distanceTo(b2.min) < 0.2 && b1.max.distanceTo(b2.max) < 0.2;
+        if (ok) lodMeshes = lm; else console.warn('[env] LOD descartado (não bate com a original):', name);
+      }
+      meshes.forEach((o, k) => {
         const mat = convert(o.material), local = o.matrixWorld;
         for (const items of buckets.values()) {
           const im = new THREE.InstancedMesh(o.geometry, mat, items.length);
+          im.name = name;   // nome da peça (aparece no detalhamento F4 do overlay de desempenho)
           items.forEach((mtx, i) => im.setMatrixAt(i, new THREE.Matrix4().multiplyMatrices(mtx, local)));
           im.instanceMatrix.needsUpdate = true;
           im.computeBoundingSphere();
           scene.add(im);
+          if (lodMeshes) {   // variante simplificada do mesmo bloco, escondida até o bloco ficar longe
+            const lo = new THREE.InstancedMesh(lodMeshes[k].geometry, mat, items.length);
+            lo.name = name + ' (lod)';
+            const ll = lodMeshes[k].matrixWorld;
+            items.forEach((mtx, i) => lo.setMatrixAt(i, new THREE.Matrix4().multiplyMatrices(mtx, ll)));
+            lo.instanceMatrix.needsUpdate = true;
+            lo.computeBoundingSphere();
+            lo.visible = false;
+            scene.add(lo);
+            lodBlocks.push({ near: im, far: lo, center: im.boundingSphere.center.clone() });
+          }
         }
       });
     }

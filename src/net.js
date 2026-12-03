@@ -24,6 +24,7 @@ export class Net {
   constructor() {
     this.tx = null; this.peer = null; this.ws = null; this.room = null; this.code = null; this.id = null; this.lobby = EMPTY(); this.h = {}; this.pending = null;
     this.mode = null; this.conn = null; this.alias = null; this.aliasT = null; this.mig = null; this.dead = new Set(); this.score = { loyal: 0, chaos: 0 }; this.t0 = 0;
+    this.matchMode = 'dm'; this.cq = null;   // modo da partida em curso e último estado dos pontos (para recriar a sala numa migração)
     this.alive = null;   // opcional: () => boolean, o jogador local está vivo? (main.js liga ao Battle; vai no rejoin para a sala reagendar o respawn)
   }
   on(ev, fn) { this.h[ev] = fn; return this; }
@@ -56,7 +57,8 @@ export class Net {
       this.h.lobby?.(m);
     } else {
       // o que um futuro host precisa saber para recriar a sala
-      if (m.t === 'start') { this.score = { loyal: 0, chaos: 0 }; this.t0 = Date.now(); }
+      if (m.t === 'start') { this.score = { loyal: 0, chaos: 0 }; this.t0 = Date.now(); this.matchMode = m.mode === 'conquest' ? 'conquest' : 'dm'; this.cq = null; }
+      else if (m.t === 'cq') this.cq = { p: m.p, tk: m.tk };
       else if (m.t === 'score') this.score = { loyal: m.loyal | 0, chaos: m.chaos | 0 };
       else if ((m.t === 'kill' || m.t === 'end') && m.score) this.score = { loyal: m.score.loyal | 0, chaos: m.score.chaos | 0 };
       this.h[m.t]?.(m);
@@ -72,7 +74,7 @@ export class Net {
     const peer = this.peer, ws = this.ws, alias = this.alias, room = this.room;
     this._migClear(); clearTimeout(this.aliasT); this.aliasT = null;
     this.peer = null; this.ws = null; this.alias = null; this.tx = null; this.room = null; this.code = null; this.id = null; this.lobby = EMPTY();
-    this.mode = null; this.conn = null; this.dead.clear(); this.score = { loyal: 0, chaos: 0 }; this.t0 = 0;
+    this.mode = null; this.conn = null; this.dead.clear(); this.score = { loyal: 0, chaos: 0 }; this.t0 = 0; this.matchMode = 'dm'; this.cq = null;
     try { room?.destroy(); } catch {}   // primeiro a sala (para de falar), depois as conexões
     try { peer?.destroy(); } catch {}
     try { alias?.destroy(); } catch {}
@@ -226,7 +228,7 @@ export class Net {
     if (this.mig !== g) return;
     const code = this.code, expect = this._migCandidates(), snapshot = this.lobby.players.map((p) => p.id);
     const room = new Room();
-    room.restore({ phase: this.lobby.phase, score: this.score, t0: this.t0, oldMax: Math.max(0, ...snapshot) + 1, owner: this.id, expect, ms: REJOIN_WAIT_MS });
+    room.restore({ phase: this.lobby.phase, score: this.score, t0: this.t0, oldMax: Math.max(0, ...snapshot) + 1, owner: this.id, expect, ms: REJOIN_WAIT_MS, mode: this.lobby.phase === 'play' ? this.matchMode : this.lobby.mode, cq: this.cq });
     try { this.peer?.destroy(); } catch {}
     const peer = this.peer = new Peer(peerIdOf(code, this.id));
     this.room = room;

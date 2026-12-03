@@ -10,6 +10,17 @@ export const CQ = {
   BLEED_EVERY: 4,     // s entre cada sangria de bilhetes
 };
 
+export const CQ_POINTS = [   // start: dono inicial
+  { id: 'A', name: 'Alpha', x: -50, z: -52, r: 10, start: 'chaos' },
+  { id: 'B', name: 'Bravo', x: 50, z: -52, r: 10, start: 'chaos' },
+  { id: 'C', name: 'Charlie', x: 0, z: 0, r: 12, start: null },
+  { id: 'D', name: 'Delta', x: -50, z: 52, r: 10, start: 'loyal' },
+  { id: 'E', name: 'Echo', x: 50, z: 52, r: 10, start: 'loyal' },
+];
+
+// Espera (s) entre morrer e poder reaparecer: CQ_VIEW mostrando o corpo + CQ_WAIT com o mapa de reaparecimento aberto (battle.js usa as duas partes)
+export const CQ_VIEW = 1.5, CQ_WAIT = 3;
+
 export class Conquest {
   constructor(points) {
     this.points = points.map((p) => ({
@@ -19,6 +30,16 @@ export class Conquest {
     }));
     this.tickets = { loyal: CQ.TICKETS, chaos: CQ.TICKETS };
     this.bleedT = 0; this.winner = null;
+  }
+
+  // estado completo para a rede (a sala manda, os clientes espelham): pontos [prog, dono, nLoyal, nChaos, disputado] + bilhetes
+  snapshot() {
+    return { p: this.points.map((p) => [Math.round(p.prog * 1000) / 1000, p.owner, p.n.loyal, p.n.chaos, p.contested ? 1 : 0]), tk: [this.tickets.loyal, this.tickets.chaos] };
+  }
+  apply(m) {
+    if (!m || !Array.isArray(m.p) || !Array.isArray(m.tk)) return;
+    this.points.forEach((p, i) => { const e = m.p[i]; if (!e) return; p.prog = +e[0] || 0; p.owner = e[1] === 'loyal' || e[1] === 'chaos' ? e[1] : null; p.n.loyal = e[2] | 0; p.n.chaos = e[3] | 0; p.contested = !!e[4]; });
+    this.tickets.loyal = m.tk[0] | 0; this.tickets.chaos = m.tk[1] | 0;
   }
 
   owned(team) { return this.points.filter((p) => p.owner === team); }

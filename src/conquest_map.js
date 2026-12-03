@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { psxMaterial, finishTexture } from './psx.js';
 import { createSolids } from './solids.js';
 import { createEnv } from './env.js';
+import { CQ_POINTS } from './conquest.js';
+export { CQ_POINTS };   // os dados dos pontos ficam em conquest.js (sem THREE): a sala do multiplayer também precisa deles
 import { makeWarSkyTexture, WAR_FOG } from './sky.js';
 
 // Mapa do modo Conquista: 200 × 200 m, SÓ peças e texturas que o mapa da cidade já carrega (ENV_NAMES / GROUND_TEX de world.js).
@@ -14,13 +16,6 @@ export const CQ_ZONES = {    // onde cada time nasce
   loyal: { x0: -16, x1: 16, z0: 80, z1: 93 },
   chaos: { x0: -16, x1: 16, z0: -93, z1: -80 },
 };
-export const CQ_POINTS = [   // start: dono inicial
-  { id: 'A', name: 'Alpha', x: -50, z: -52, r: 10, start: 'chaos' },
-  { id: 'B', name: 'Bravo', x: 50, z: -52, r: 10, start: 'chaos' },
-  { id: 'C', name: 'Charlie', x: 0, z: 0, r: 12, start: null },
-  { id: 'D', name: 'Delta', x: -50, z: 52, r: 10, start: 'loyal' },
-  { id: 'E', name: 'Echo', x: 50, z: 52, r: 10, start: 'loyal' },
-];
 export const CQ_COLORS = { loyal: 0x3d78d8, chaos: 0xc43a2a, neutral: 0xd8cfc0 };
 
 function mulberry32(a) {

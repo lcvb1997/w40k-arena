@@ -2,11 +2,14 @@
 // Cada participante entra por uma "conexão" { send(obj) }; `room.connect(conn)` devolve { message(m), close() } para alimentar com o que chega.
 // Cliente -> sala: join{name,chapter,weapon,sidearm,melee} | set{chapter?,weapon?,ready?} | start (só o host) | join_match | leave_match | st{...estado} | hit{v,d,h,b?} | bl{b,o,d}
 // Migração de host (src/net.js): o novo host chama room.restore(...) e cada jogador volta com rejoin{id,name,chapter,paint,weapon,sidearm,melee,ready,inMatch,alive} (mesmo id).
-// Sala -> cliente: welcome{id} | lobby{phase,host,players[]} | start | st{id,...} | gone{id} | bl{id,w,o,d} | err{msg}
+// Modo Conquista: o host escolhe o modo com set{mode:'dm'|'conquest'} (vai no lobby como `mode`); start{mode}. A sala roda o Conquest (src/conquest.js) a cada CQ_TICK_MS com a posição dos jogadores
+// e manda cq{p,tk,ev} (estado dos pontos, bilhetes e eventos capture/lost). Abate = -1 bilhete; sem respawn automático: o jogador escolhe o local no mapa e pede deploy{} (a sala exige a espera e responde respawn).
+// Sala -> cliente: welcome{id} | lobby{phase,host,mode,players[]} | start | st{id,...} | gone{id} | bl{id,w,o,d} | err{msg}
 // Armas (src/weapons.js): a sala guarda a arma de cada jogador (escolhida no join/set, não muda durante a partida) e valida cada acerto por ELA, nunca pelo que o cliente diz:
 // dano máximo, alcance e cadência (+ calor nas armas de cone). `bl` = um estrondo de meltagun/multi-melta (b = nº do tiro, o = boca do cano, d = direção), repassado aos outros jogadores.
 import { CHAPTERS } from './chapters.js';
 import { sanitizeScheme } from './paint_wire.js';
+import { Conquest, CQ_POINTS, CQ_VIEW, CQ_WAIT } from './conquest.js';
 import { WEAPONS, PRIMARY_IDS, SIDEARMS, MELEES, HeatState, plasmaShot, damageAt, hitDamage } from './weapons.js';
 const HP = 100, RESPAWN_MS = 4000, REGEN_DELAY = 4000, REGEN = 12, ASSIST_MS = 10000;   // mesmos números do Battle (regenera 12/s após 4 s sem dano)
 // rede: estados de movimento vão em lotes; quem está além de NEAR_DIST (m) recebe só 1 em cada LOD_EVERY atualizações
@@ -17,6 +20,7 @@ const cleanKey = (s) => String(s || '').replace(/[^a-z_]/g, '').slice(0, 24);
 const cleanWeapon = (s) => (PRIMARY_IDS.includes(s) ? s : 'bolter');
 const cleanSidearm = (s) => (SIDEARMS[s] ? s : 'none');   // pistola: 'none' | 'boltpistol' | 'plasmapistol'
 const cleanMelee = (s) => (MELEES[s] ? s : 'chainsword');   // espada: 'chainsword' | 'powersword'
+const CQ_TICK_MS = 250, CQ_RESPAWN_S = CQ_VIEW + CQ_WAIT;
 const RANGE_SLACK = 4;   // m de folga no alcance (latência + interpolação dos jogadores)
 const BLAST_GAP = 0.7;   // fração do intervalo entre tiros que a sala exige entre dois estrondos (folga contra jitter de rede)
 const LOCK_SLACK = 0.3;  // s a menos de travamento no calor da sala (jitter: o cliente destrava um pouco antes do que a sala vê)
@@ -27,6 +31,7 @@ export class Room {
   constructor({ max = 32, goal = 50 } = {}) {
     this.max = max; this.goal = goal; this.players = new Map(); this.nextId = 1; this.phase = 'lobby';
     this.score = { loyal: 0, chaos: 0 }; this.t0 = 0; this.timers = new Set();
+    this.nextMode = 'dm'; this.mode = 'dm'; this.cq = null; this.cqT = null;   // modo da próxima partida (escolha do host) / da partida em curso; cq = Conquest da partida
   }
 
   // a sala (host) é a autoridade do combate: vida, abates, placar, respawn e fim da partida
@@ -35,7 +40,26 @@ export class Room {
   resetMatch() {
     this.score = { loyal: 0, chaos: 0 }; this.t0 = Date.now();
     for (const t of this.timers) clearTimeout(t); this.timers.clear();
+    this.stopCq();
     for (const p of this.players.values()) { p.alive = true; p.hp = HP; p.lastHit = p.hpAt = 0; p.hits.clear(); this.setWeapon(p, p.weapon); }
+  }
+  // Conquista: a sala roda as regras. `tick` junta os jogadores vivos na partida (posição vem do `st`) e difunde o estado.
+  startCq(snapshot) {
+    this.stopCq();
+    this.cq = new Conquest(CQ_POINTS); if (snapshot) this.cq.apply(snapshot);
+    this.cqLast = Date.now(); this.cqSent = '';
+    this.cqT = setInterval(() => this.cqTick(), CQ_TICK_MS);
+  }
+  stopCq() { clearInterval(this.cqT); this.cqT = null; }
+  cqTick() {
+    if (this.phase !== 'play' || !this.cq || this.closed) return;
+    const now = Date.now(), dt = Math.min(1, (now - this.cqLast) / 1000); this.cqLast = now;
+    const units = [];
+    for (const p of this.players.values()) if (p.inMatch && p.alive && p.x !== undefined) units.push({ team: p.team, alive: true, pos: { x: p.x, z: p.z } });
+    const ev = this.cq.update(dt, units).map((e) => [e.type, this.cq.points.indexOf(e.point), e.team]);
+    const snap = this.cq.snapshot(), key = JSON.stringify(snap);
+    if (ev.length || key !== this.cqSent) { this.cqSent = key; this.sendAll({ t: 'cq', ...snap, ev }); }
+    if (this.cq.winner) this.endMatch(this.cq.winner);
   }
   // arma do jogador (no join / set no lobby): zera o estado de cadência e calor
   setWeapon(p, id, sidearm = p.sidearm, melee = p.melee) {
@@ -64,6 +88,7 @@ export class Room {
   }
   endMatch(winner) {
     for (const t of this.timers) clearTimeout(t); this.timers.clear();
+    this.stopCq();
     this.phase = 'lobby';
     this.sendAll({ t: 'end', winner, score: { ...this.score }, time: (Date.now() - this.t0) / 1000 });
     for (const p of this.players.values()) { p.inMatch = false; p.ready = false; }
@@ -101,11 +126,17 @@ export class Room {
     if (now > from) v.hp = Math.min(HP, v.hp + ((now - from) / 1000) * REGEN);   // regeneração desde o último dano
     v.hp -= d; v.lastHit = v.hpAt = now; v.hits.set(shooter.id, now);
     if (v.hp > 0) return v.conn.send({ t: 'hp', hp: Math.round(v.hp * 10) / 10, by: shooter.id });
-    v.hp = 0; v.alive = false; this.score[shooter.team]++;
+    v.hp = 0; v.alive = false; v.deadAt = now;
+    const cqw = this.cq ? this.cq.lose(v.team, 1) : null;   // Conquista: o abate custa um bilhete ao time da vítima
+    if (!this.cq) this.score[shooter.team]++;
     // assistências: quem deu dano na vítima nos últimos ASSIST_MS (e não foi quem matou)
     const as = [...v.hits].filter(([id, t]) => id !== shooter.id && now - t <= ASSIST_MS && this.players.get(id)?.inMatch).map(([id]) => id);
     v.hits.clear();
     this.sendAll({ t: 'kill', v: v.id, k: shooter.id, as, h: m.h ? 1 : 0, score: { ...this.score } });
+    if (this.cq) {
+      if (cqw) { this.sendAll({ t: 'cq', ...this.cq.snapshot(), ev: [] }); this.endMatch(cqw); }
+      return;   // sem respawn automático: o jogador escolhe o local e pede `deploy`
+    }
     if (this.score[shooter.team] >= this.goal) return this.endMatch(shooter.team);
     this.scheduleRespawn(v);
   }
@@ -118,8 +149,9 @@ export class Room {
   }
 
   startMatch() {
-    this.phase = 'play'; this.resetMatch();
-    for (const p of this.players.values()) { p.inMatch = true; p.conn.send({ t: 'start' }); }
+    this.phase = 'play'; this.mode = this.nextMode; this.resetMatch();
+    if (this.mode === 'conquest') this.startCq();
+    for (const p of this.players.values()) { p.inMatch = true; p.conn.send({ t: 'start', mode: this.mode }); }
     this.broadcastLobby();
   }
   // todos na sala deram ready (mínimo 2 jogadores): a partida começa sozinha. Quem não quer jogar de novo sai da sala.
@@ -138,14 +170,15 @@ export class Room {
 
   broadcastLobby() {
     if (this.holding || this.closed) return;   // sala migrada esperando os outros jogadores voltarem: a lista só sai quando todos reentrarem (ou no fim do prazo)
-    const m = { t: 'lobby', phase: this.phase, host: this.hostId(), players: [...this.players.values()].sort((a, b) => a.id - b.id).map(pub) };
+    const m = { t: 'lobby', phase: this.phase, mode: this.nextMode, host: this.hostId(), players: [...this.players.values()].sort((a, b) => a.id - b.id).map(pub) };
     for (const p of this.players.values()) p.conn.send(m);
   }
 
   // --- migração de host: o navegador que assumiu a sala recria o Room com o que os clientes sabiam, e os outros reentram com o mesmo id ('rejoin') ---
   // oldMax: ids abaixo disso podem reentrar; expect: ids que se espera de volta; ms: prazo para esperar antes de liberar o lobby mesmo sem todos
-  restore({ phase, score, t0, oldMax, owner, expect, ms }) {
-    this.phase = phase; this.score = { loyal: score.loyal | 0, chaos: score.chaos | 0 }; this.t0 = t0 || Date.now();
+  restore({ phase, score, t0, oldMax, owner, expect, ms, mode, cq }) {
+    this.phase = phase; this.nextMode = mode === 'conquest' ? 'conquest' : 'dm';
+    if (phase === 'play') { this.mode = this.nextMode; if (this.mode === 'conquest') this.startCq(cq); }   // (o modo da partida em curso é o último anunciado; vem do cliente que assumiu) this.score = { loyal: score.loyal | 0, chaos: score.chaos | 0 }; this.t0 = t0 || Date.now();
     this.nextId = oldMax; this.rejoinMax = oldMax; this.owner = owner;
     this.holding = true; this.expect = new Set(expect);
     this.holdT = setTimeout(() => this.release(), ms);
@@ -161,13 +194,13 @@ export class Room {
   }
   // sala encerrada (o host saiu): calada. Sem isso, ao fechar as conexões uma a uma ela mandaria lobbies cada vez menores, e os clientes
   // que ainda estão ligados concluiriam que o jogador seguinte na fila já saiu (e cada um abriria uma sala própria na migração).
-  destroy() { this.closed = true; clearTimeout(this.holdT); for (const t of this.timers) clearTimeout(t); this.timers.clear(); clearTimeout(this.flushT); }
+  destroy() { this.closed = true; this.stopCq(); clearTimeout(this.holdT); for (const t of this.timers) clearTimeout(t); this.timers.clear(); clearTimeout(this.flushT); }
 
   leaveMatch(p) {
     if (!p.inMatch) return;
     p.inMatch = false;
     for (const o of this.players.values()) if (o !== p) o.conn.send({ t: 'gone', id: p.id });
-    if (![...this.players.values()].some((q) => q.inMatch)) { this.phase = 'lobby'; for (const q of this.players.values()) q.ready = false; }
+    if (![...this.players.values()].some((q) => q.inMatch)) { this.phase = 'lobby'; this.stopCq(); for (const q of this.players.values()) q.ready = false; }
   }
 
   connect(conn) {
@@ -186,7 +219,7 @@ export class Room {
           if (room.phase === 'play') {
             conn.send({ t: 'score', ...room.score });
             if (me.inMatch) {
-              if (m.alive === false) { me.alive = false; me.hp = 0; room.scheduleRespawn(me); }   // estava morto: o temporizador de respawn ficou no host antigo
+              if (m.alive === false) { me.alive = false; me.hp = 0; if (room.cq) me.deadAt = 0; else room.scheduleRespawn(me); }   // estava morto: o temporizador de respawn ficou no host antigo
               else conn.send({ t: 'hp', hp: HP, by: 0 });
             }
           }
@@ -204,10 +237,11 @@ export class Room {
           room.players.set(me.id, me);
           conn.send({ t: 'welcome', id: me.id });
           room.broadcastLobby();
-          if (room.phase === 'play') { me.inMatch = true; conn.send({ t: 'start' }); conn.send({ t: 'score', ...room.score }); room.broadcastLobby(); }   // entrou com a partida rolando: vai direto
+          if (room.phase === 'play') { me.inMatch = true; conn.send({ t: 'start', mode: room.mode }); conn.send({ t: 'score', ...room.score }); room.broadcastLobby(); }   // entrou com a partida rolando: vai direto
           return;
         }
         if (m.t === 'set') {
+          if ((m.mode === 'dm' || m.mode === 'conquest') && me.id === room.hostId() && room.phase === 'lobby') room.nextMode = m.mode;   // só o host escolhe o modo
           if (typeof m.chapter === 'string' && !me.inMatch) { me.chapter = cleanKey(m.chapter) || me.chapter; me.team = teamOf(me.chapter); me.paint = sanitizeScheme(m.paint); }
           if (typeof m.weapon === 'string' && !me.inMatch) room.setWeapon(me, m.weapon, m.sidearm, m.melee);   // a arma só muda fora da partida
           if (typeof m.ready === 'boolean') me.ready = m.ready;
@@ -219,7 +253,12 @@ export class Room {
           room.broadcastLobby();
         } else if (m.t === 'join_match') {   // voltou ao lobby no meio da partida e quer entrar de novo
           if (room.phase !== 'play' || me.inMatch) return;
-          me.inMatch = true; me.alive = true; me.hp = HP; conn.send({ t: 'start' }); conn.send({ t: 'score', ...room.score }); room.broadcastLobby();
+          me.inMatch = true; me.alive = true; me.hp = HP; conn.send({ t: 'start', mode: room.mode }); conn.send({ t: 'score', ...room.score }); room.broadcastLobby();
+        } else if (m.t === 'deploy') {   // Conquista: o jogador caído reaparece (o cliente já escolheu o local e se posiciona ao receber o respawn)
+          const now = Date.now();
+          if (!room.cq || room.phase !== 'play' || !me.inMatch || me.alive || now - (me.deadAt || 0) < (CQ_RESPAWN_S - 0.7) * 1000) return;
+          me.alive = true; me.hp = HP; me.lastHit = me.hpAt = 0; me.hits.clear(); me.protUntil = now + 2000; room.setWeapon(me, me.weapon);
+          room.sendAll({ t: 'respawn', id: me.id });
         } else if (m.t === 'hit') { room.hit(me, m);
         } else if (m.t === 'bl') {   // estrondo de arma de cone: valida (cadência/calor da arma registrada) e repassa aos outros para verem o efeito e ouvirem o tiro
           if (room.phase !== 'play' || !me.inMatch || !me.alive) return;

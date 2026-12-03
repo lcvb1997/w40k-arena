@@ -6,7 +6,8 @@ import { createEnv } from './env.js';
 // (fileira da frente no chão, fileira de trás na plataforma, nos vãos), cada um com o banner do capítulo pendurado em cima.
 // A câmera começa fixa enquadrando todos. Clicar num marine (ou no banner, ou ENTER) dá zoom: ele fica à esquerda, na pose de arma, e a
 // descrição aparece à direita (painel HTML). ESC / botão voltar / onFocus(false) retornam à visão geral; setas trocam de marine.
-const SZ = 230;            // palco bem além do horizonte da cidade (torres chegam a ~170 m do centro)
+const STAGE_WALLS = false;   // muralhas do palco (a "cidade" do fundo): desligadas para aliviar a GPU e limpar o menu
+const SZ = 230;           // palco bem além do horizonte da cidade (torres chegam a ~170 m do centro)
 const GY = 0.04;           // chão do palco 4 cm acima do piso do mundo (sem z-fighting entre os dois planos)
 const SLOT = 1.35;         // distância lateral entre marines consecutivos na ordem da tela (frente e trás se alternam => 2,7 m na mesma fileira)
 const PLAT_H = 0.7;        // altura da plataforma de trás
@@ -14,8 +15,9 @@ const FRONT_Z = SZ + 0.6, BACK_Z = SZ - 2.0;
 const BAN_W = 0.95, BAN_H = 1.7, BAN_BOTTOM = 2.85;   // estandarte: pano de 0,95 x 1,7 m, borda de baixo a 2,85 m acima do chão do marine
 const FOCUS_D = 4.3;       // distância da câmera ao marine focado
 const FOV = 40;
-const SPAN_PAD = 5;        // folga (m) além da largura do pódio que a câmera enquadra
-const SPAN_V = 9;          // altura (m) que a câmera enquadra (chão até o topo dos estandartes)
+const BLOCK_W = 0.9;       // m: distância lateral da linha de visão (modo foco) abaixo da qual um marine da frente tapa o escolhido
+const SPAN_PAD = 0.8;      // folga (m) além da largura do pódio que a câmera enquadra (era 5: marines pequenos na tela)
+const SPAN_V = 6.8;        // altura (m) que a câmera enquadra (chão até o topo dos estandartes; era 9)
 const DIM = 0.55, HOVER = 0.85, SEL = 1.0;
 
 // cor do pano do banner e cor do brasão (null = brasão com as cores originais do DoW)
@@ -137,6 +139,8 @@ export class HeroSelect {
     this.active = false;
     this.fl = [];
     this.fires = [];
+    this.flames = [];
+    this.embers = [];
     this.focus = false; this.onFocus = onFocus;
     this.cpos = new THREE.Vector3(); this.clook = new THREE.Vector3(); this.snap = true;
 
@@ -220,43 +224,41 @@ export class HeroSelect {
     ground.rotation.x = -Math.PI / 2; ground.position.set(0, GY, SZ);
     g.add(ground);
 
-    this._podium(g, n, 0x9a9288);
+    this._podium(g, n, 0xffffff);
 
     // muralha ao fundo, voltada para a câmera (+z), com um portão aberto no meio; segunda fileira mais alta atrás
     const THIN = ['warehouse01_wall_01', 'warehouse01_wall_02', 'warehouse01_wall_03', 'gothic_slums_06', 'gothic_slums_doorpiece_01',
       'gothic_slums_doorpiece_03', 'factory_wall_02', 'habblock_apartment_wall_01'];
-    for (const [from, to] of [[-40, -5], [5, 40]]) {
-      for (let c = from; to - c > 0.4;) {
-        const rem = to - c, cands = THIN.filter((n) => E.mod(n).L <= rem + 0.15);
-        if (!cands.length) break;
-        const n = pick(cands), L = E.mod(n).L;
-        E.wallPiece(n, 'S', c + L / 2, SZ - 14, V);
-        c += L;
+    if (STAGE_WALLS) {   // desligado: o fundo do menu fica limpo (só pedestal, fogueiras e alguns adereços). true = muralhas de volta
+      for (const [from, to] of [[-40, -5], [5, 40]]) {
+        for (let c = from; to - c > 0.4;) {
+          const rem = to - c, cands = THIN.filter((n) => E.mod(n).L <= rem + 0.15);
+          if (!cands.length) break;
+          const n = pick(cands), L = E.mod(n).L;
+          E.wallPiece(n, 'S', c + L / 2, SZ - 14, V);
+          c += L;
+        }
       }
-    }
-    for (let c = -50; c < 50;) {
-      const n = pick(['cathedral_wall_01', 'cathedral_wall_02', 'cathedral_brokenwall_01', 'cathedral_corner_03', 'gothic_slums_02', 'factory_wall_04', 'smoke_stack_00']);
-      const L = E.mod(n).L;
-      E.wallPiece(n, 'S', c + L / 2, SZ - 36, V);
-      c += L + R(2, 8);
-    }
-    // laterais: muros baixos de tijolo
-    for (const sx of [-1, 1]) {
-      for (let z = SZ - 12; z < SZ + 8;) {
-        const n = pick(['barracks_wall_03', 'barracks_wall_04']), L = E.mod(n).L;
-        E.wallPiece(n, sx < 0 ? 'W' : 'E', z + L / 2, sx * 34, V);
-        z += L + R(0, 3);
+      for (let c = -50; c < 50;) {
+        const n = pick(['cathedral_wall_01', 'cathedral_wall_02', 'cathedral_brokenwall_01', 'cathedral_corner_03', 'gothic_slums_02', 'factory_wall_04', 'smoke_stack_00']);
+        const L = E.mod(n).L;
+        E.wallPiece(n, 'S', c + L / 2, SZ - 36, V);
+        c += L + R(2, 8);
+      }
+      // laterais: muros baixos de tijolo
+      for (const sx of [-1, 1]) {
+        for (let z = SZ - 12; z < SZ + 8;) {
+          const n = pick(['barracks_wall_03', 'barracks_wall_04']), L = E.mod(n).L;
+          E.wallPiece(n, sx < 0 ? 'W' : 'E', z + L / 2, sx * 34, V);
+          z += L + R(0, 3);
+        }
       }
     }
     // atrás da fileira: fogueiras em barris, caixotes, contêineres, destroços, ninhos de sacos de areia, postes
     const fz = SZ - 4.8;
     for (const fx of [-11.5, 11.5]) {
       E.place('dressing_oildrum_01', fx, fz, 0, V);
-      const mk = (r, h, c, y) => {
-        const m = new THREE.Mesh(new THREE.ConeGeometry(r, h, 5), new THREE.MeshBasicMaterial({ color: c, fog: false }));
-        m.position.set(fx, y, fz); g.add(m); this.fl.push(m); return m;
-      };
-      mk(0.4, 1.0, 0xff6a1a, 1.7); mk(0.25, 0.75, 0xffb43a, 1.62); mk(0.12, 0.45, 0xfff0a0, 1.5);
+      this._brazier(g, fx, fz, 'orange');
       const light = new THREE.PointLight(0xff8a3a, 22, 16, 1.6);
       light.position.set(fx, 2.4, fz); g.add(light);
       this.fires.push(light);
@@ -284,16 +286,102 @@ export class HeroSelect {
     this.stageEnv = E;
   }
 
-  // pódio: plataforma de pedra (fileira de trás) com um degrau na frente (tijolo velho do DoW); largura conforme o nº de marines
-  _podium(g, n, tint) {
-    const bim = this.env.tex?.bricks_old_01, w = (n - 1) * SLOT + 4.2;
-    const stone = (ww, hh) => {
-      let m = null;
-      if (bim) {
-        m = new THREE.Texture(bim); m.wrapS = m.wrapT = THREE.RepeatWrapping; m.repeat.set(ww / 2, hh / 2 + 0.5);
-        m.colorSpace = THREE.SRGBColorSpace; m.anisotropy = 4; m.needsUpdate = true;
+  // braseiro: brasas no topo do barril + chamas em sprites de pixel (nearest, recorte duro, quadros animados) + faíscas
+  _brazier(g, fx, fz, kind) {
+    const pal = kind === 'red'
+      ? [[255, 230, 170], [255, 150, 70], [225, 50, 35], [140, 18, 30]]
+      : [[255, 245, 190], [255, 205, 60], [245, 110, 20], [170, 40, 12]];
+    if (!this._flameFrames) this._flameFrames = {};
+    const frames = this._flameFrames[kind] ||= Array.from({ length: 6 }, (_, f) => {
+      const W = 16, H = 32, c = document.createElement('canvas'); c.width = W; c.height = H;
+      const x = c.getContext('2d');
+      let s = 91 + f * 7919; const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+      const ph = [rnd() * 6, rnd() * 6, rnd() * 6];
+      for (let px = 0; px < W; px++) {
+        const u = (px - (W - 1) / 2) / (W / 2);                           // -1..1
+        const prof = Math.pow(Math.max(0, 1 - u * u), 0.7);              // barriga larga na base, ponta no topo
+        const tongue = 0.62 + 0.28 * Math.sin(px * 1.3 + ph[0]) + 0.2 * Math.sin(px * 2.9 + ph[1]) + (rnd() - 0.5) * 0.25;
+        const hgt = Math.max(3, (H - 2) * prof * Math.min(1.15, tongue));
+        for (let py = 0; py < hgt; py++) {                                // py=0 é a base
+          const v = py / hgt, core = 1 - Math.abs(u) * 1.1;
+          let k = v * 1.15 - core * 0.55 + (rnd() - 0.5) * 0.28;         // 0 = quente/claro, 1 = frio/vermelho
+          if (v > 0.8 && rnd() < (v - 0.8) * 3.2) continue;              // pontas esfarrapadas
+          const col = pal[Math.max(0, Math.min(3, Math.floor(k * 4)))];
+          x.fillStyle = `rgb(${col[0]},${col[1]},${col[2]})`;
+          x.fillRect(px, H - 1 - py, 1, 1);
+        }
       }
-      return psxMaterial(m ? { map: m, color: tint } : { color: 0x6a645a });
+      const t = new THREE.CanvasTexture(c);
+      t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    });
+    // brasas no topo do barril
+    const cc = document.createElement('canvas'); cc.width = cc.height = 16;
+    const cx = cc.getContext('2d'); let s = 7; const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+    for (let i = 0; i < 256; i++) {
+      const px = i % 16, py = i >> 4, r = rnd();
+      cx.fillStyle = r < 0.3 ? '#ffb040' : r < 0.65 ? '#e04a14' : '#5a1408';
+      cx.fillRect(px, py, 1, 1);
+    }
+    const ct = new THREE.CanvasTexture(cc); ct.magFilter = ct.minFilter = THREE.NearestFilter; ct.generateMipmaps = false; ct.colorSpace = THREE.SRGBColorSpace;
+    const coals = new THREE.Mesh(new THREE.CircleGeometry(0.38, 8), new THREE.MeshBasicMaterial({ map: ct, fog: false }));
+    coals.rotation.x = -Math.PI / 2; coals.position.set(fx, 1.2, fz); g.add(coals);
+    // duas camadas de chama defasadas (engorda e quebra a simetria)
+    [[0, 0.85, 2.0, 0], [3, 0.6, 1.5, 0.05]].forEach(([off, w, h, dx], i) => {
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: frames[0], transparent: true, alphaTest: 0.5, depthWrite: false, fog: false }));
+      sp.center.set(0.5, 0); sp.position.set(fx + dx, 1.12, fz + (i ? 0.02 : 0)); sp.scale.set(w, h, 1);
+      g.add(sp); this.flames.push({ sp, frames, off, w, h });
+    });
+    // faíscas
+    const n = 10, pos = new Float32Array(n * 3);
+    const pts = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ color: kind === 'red' ? 0xff6a3a : 0xffc050, size: 0.09, sizeAttenuation: true, fog: false }));
+    pts.geometry.setAttribute('position', new THREE.BufferAttribute(pos, 3)); pts.frustumCulled = false; g.add(pts);
+    this.embers.push({ pts, n, x: fx, z: fz, spd: Array.from({ length: n }, () => 0.18 + Math.random() * 0.25), ph: Array.from({ length: n }, () => Math.random()), dx: Array.from({ length: n }, () => (Math.random() - 0.5) * 0.7), dz: Array.from({ length: n }, () => (Math.random() - 0.5) * 0.3) });
+  }
+
+  // tijolos pixelados e ladrilháveis (64x64: 8 fileiras de tijolos de 16 px); blood = manchas e escorridos de sangue
+  _brickTex(blood) {
+    const S = 64, c = document.createElement('canvas'); c.width = c.height = S;
+    const x = c.getContext('2d');
+    let sd = blood ? 77 : 33; const rnd = () => ((sd = (sd * 1664525 + 1013904223) >>> 0) / 4294967296);
+    x.fillStyle = '#2a2420'; x.fillRect(0, 0, S, S);                       // argamassa
+    for (let r = 0; r < 8; r++) {
+      const off = r % 2 ? 8 : 0;
+      for (let b = -1; b < 4; b++) {
+        const bx = b * 16 + off, k = 0.82 + rnd() * 0.3;
+        const base = blood ? [138, 84, 70] : [150, 104, 84];
+        x.fillStyle = `rgb(${base.map((v) => v * k | 0).join(',')})`;
+        x.fillRect(bx + 1, r * 8 + 1, 15, 7);
+        x.fillStyle = 'rgba(255,230,210,.16)'; x.fillRect(bx + 1, r * 8 + 1, 15, 1);   // brilho no topo
+        x.fillStyle = 'rgba(0,0,0,.22)'; x.fillRect(bx + 1, r * 8 + 7, 15, 1);          // sombra embaixo
+        for (let i = 0; i < 7; i++) { x.fillStyle = rnd() < 0.5 ? 'rgba(0,0,0,.18)' : 'rgba(255,220,190,.12)'; x.fillRect(bx + 1 + rnd() * 14 | 0, r * 8 + 1 + rnd() * 6 | 0, 1, 1); }
+      }
+    }
+    // (o wrap horizontal das fileiras deslocadas já fecha: b = -1 cobre a sobra)
+    if (blood) {
+      const px = (X, Y, col) => { x.fillStyle = col; x.fillRect(((X % S) + S) % S, ((Y % S) + S) % S, 1, 1); };
+      for (let i = 0; i < 9; i++) {                                        // escorridos
+        const X = rnd() * S | 0, Y = rnd() * 40 | 0, L = 8 + rnd() * 22 | 0, w = rnd() < 0.4 ? 2 : 1;
+        for (let j = 0; j < L; j++) for (let q = 0; q < w; q++) px(X + q, Y + j, j > L - 3 ? '#5c0808' : rnd() < 0.3 ? '#6e0a0a' : '#8e1010');
+        px(X, Y + L, '#a01616');
+      }
+      for (let i = 0; i < 7; i++) {                                        // respingos
+        const X = rnd() * S | 0, Y = rnd() * S | 0, R = 2 + rnd() * 4 | 0;
+        for (let k = 0; k < R * R * 2; k++) px(X + (rnd() - 0.5) * R * 2.6 | 0, Y + (rnd() - 0.5) * R * 2 | 0, rnd() < 0.4 ? '#a01616' : '#6e0a0a');
+      }
+    }
+    // o respingo/escorrido que atravessa a borda reaparece do outro lado (px faz wrap)
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  }
+
+  // pódio: plataforma de tijolo (fileira de trás) com um degrau na frente; largura conforme o nº de marines
+  _podium(g, n, tint, blood = false) {
+    const w = (n - 1) * SLOT + 4.2, brick = this._brickTex(blood);
+    const stone = (ww, hh) => {
+      const m = brick.clone(); m.repeat.set(ww / 2, hh / 2 + 0.5); m.needsUpdate = true;
+      return psxMaterial({ map: m, color: tint });
     };
     const plat = new THREE.Mesh(new THREE.BoxGeometry(w, PLAT_H, 3.6), stone(w, PLAT_H));
     plat.position.set(0, GY + PLAT_H / 2, SZ - 2.2);
@@ -352,7 +440,7 @@ export class HeroSelect {
     const ground = new THREE.Mesh(new THREE.CircleGeometry(150, 32), psxMaterial({ ...(map ? { map } : {}), color: 0x6a4a52, fog: false }));
     ground.rotation.x = -Math.PI / 2; ground.position.set(0, GY, SZ);
     g.add(ground);
-    this._podium(g, n, 0x7a6a74);
+    this._podium(g, n, 0xe0d0d0, true);
 
     // estrela de oito setas do Caos, atrás do pódio
     const star = new THREE.Group();
@@ -369,11 +457,7 @@ export class HeroSelect {
     const E = createEnv(g, { add() {} }, env), V = { collide: false }, fz = SZ - 4.8;
     for (const fx of [-1, 1].map((q) => q * ((n - 1) * SLOT / 2 + 3.4))) {
       E.place('dressing_oildrum_01', fx, fz, 0, V);
-      const mk = (r, h, col, y) => {
-        const m = new THREE.Mesh(new THREE.ConeGeometry(r, h, 5), new THREE.MeshBasicMaterial({ color: col, fog: false }));
-        m.position.set(fx, y, fz); g.add(m); this.fl.push(m);
-      };
-      mk(0.4, 1.0, 0xd8282a, 1.7); mk(0.25, 0.75, 0xff6a3a, 1.62); mk(0.12, 0.45, 0xffd8a0, 1.5);
+      this._brazier(g, fx, fz, 'red');
       const light = new THREE.PointLight(0xff4a3a, 22, 16, 1.6);
       light.position.set(fx, 2.4, fz); g.add(light);
       this.fires.push(light);
@@ -412,11 +496,20 @@ export class HeroSelect {
     this.onFocus?.(on, sel && this.chapters[this.selected]);
   }
 
-  // em foco, quem está na frente do marine escolhido sai da tela (senão tapa a câmera)
+  // em foco, só sai da tela quem TAPA a vista: a câmera fica FOCUS_D à frente do escolhido e deslocada para o lado (shift, ver update());
+  // um marine da frente bloqueia se estiver a menos de BLOCK_W (m) da linha câmera -> escolhido na profundidade dele. Os demais ficam nas laterais
   _applyVisibility() {
     const sel = this.entries[this.selected];
+    const cam = this.camera, shift = 0.4 * FOCUS_D * Math.tan(THREE.MathUtils.degToRad(FOV / 2)) * cam.aspect;
+    this._visAspect = cam.aspect;
+    const blocks = (en) => {
+      const a = sel.marine.root.position, b = en.marine.root.position, dz = b.z - a.z;
+      if (dz <= 0.5) return false;          // atrás ou na mesma fileira: não tapa
+      if (dz >= FOCUS_D) return true;       // colado ou atrás da câmera: some para não invadir o quadro
+      return Math.abs(b.x - (a.x + shift * (dz / FOCUS_D))) < BLOCK_W;
+    };
     for (const [k, en] of Object.entries(this.entries)) {
-      const hide = en.side !== this.side || (this.focus && sel && k !== this.selected && en.marine.root.position.z > sel.marine.root.position.z + 0.5);
+      const hide = en.side !== this.side || (this.focus && sel && k !== this.selected && blocks(en));
       en.marine.root.visible = !hide;
       for (const o of en.extras) o.visible = !hide;
     }
@@ -437,9 +530,16 @@ export class HeroSelect {
   }
 
   update(dt, t) {
+    // banner da casa do marine escolhido, em 2D no meio da tela (espelha o canvas do banner 3D, que já recebe o brasão quando carrega)
+    if (this.focus) {
+      this._ban ||= document.getElementById('selBanner');
+      const src = this.entries[this.selected]?.banner.material.map?.image;
+      if (this._ban && src) { const bg = this._ban.getContext('2d'); bg.clearRect(0, 0, 64, 112); bg.drawImage(src, 0, 0); }
+    }
     if (!this.active) return;
     const cam = this.camera;
     if (cam.fov !== FOV) { cam.fov = FOV; cam.updateProjectionMatrix(); }
+    if (this.focus && this._visAspect !== cam.aspect) this._applyVisibility();   // a janela mudou de proporção: o deslocamento da câmera mudou
     const tanH = Math.tan(THREE.MathUtils.degToRad(FOV / 2));
     const span = (this.counts[this.side] - 1) * SLOT + 4.2 + SPAN_PAD;
     const dist = Math.max(SPAN_V / (2 * tanH), span / (2 * tanH * cam.aspect));
@@ -451,8 +551,8 @@ export class HeroSelect {
       wantPos = new THREE.Vector3(r.x + shift, se.gy + 1.55, r.z + FOCUS_D);
       wantLook = new THREE.Vector3(r.x + shift, se.gy + 1.3, r.z);
     } else {
-      wantPos = new THREE.Vector3(Math.sin(t * 0.25) * 0.25, 2.6, FRONT_Z + dist);
-      wantLook = new THREE.Vector3(0, 2.6, SZ - 1);
+      wantPos = new THREE.Vector3(Math.sin(t * 0.25) * 0.25, 2.8, FRONT_Z + dist);
+      wantLook = new THREE.Vector3(0, 2.8, SZ - 1);
     }
     const k = this.snap ? 1 : Math.min(1, dt * 4);
     this.cpos.lerp(wantPos, k); this.clook.lerp(wantLook, k); this.snap = false;
@@ -487,7 +587,21 @@ export class HeroSelect {
         en.banner.material.color.setScalar(0.55 + 0.45 * en.bright);
       }
     }
-    for (const f of this.fl) f.scale.set(1 + Math.sin(t * 11 + f.position.y * 7) * 0.12, 1 + Math.sin(t * 8 + f.position.y * 5) * 0.2, 1);
+    // chamas PSX: sprites de pixel com 6 quadros trocando a ~9 fps, e brasas subindo em passos
+    const fr = Math.floor(t * 9);
+    for (const f of this.flames) {
+      f.sp.material.map = f.frames[(fr + f.off) % f.frames.length];
+      f.sp.scale.set(f.w * (1 + Math.sin(t * 11 + f.off) * 0.06), f.h * (1 + Math.sin(t * 7 + f.off * 2) * 0.1), 1);
+    }
+    for (const e of this.embers) {
+      const a = e.pts.geometry.attributes.position;
+      for (let i = 0; i < e.n; i++) {
+        const k = ((t * e.spd[i] + e.ph[i]) % 1);
+        const q = Math.floor(k * 12) / 12;   // sobe em degraus, como vértice PSX
+        a.setXYZ(i, e.x + e.dx[i] * (0.4 + q) + Math.sin(q * 9 + e.ph[i] * 20) * 0.08, 1.3 + q * 2.4, e.z + e.dz[i] * (0.4 + q));
+      }
+      a.needsUpdate = true;
+    }
     this.fires.forEach((l, i) => { l.intensity = 22 + Math.sin(t * 13 + i * 2) * 3 + Math.sin(t * 7.3 + i) * 2.5; });
   }
 }
