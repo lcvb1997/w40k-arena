@@ -115,11 +115,10 @@ function loop(now) {
   // estado na tela
   if (heat && !meleeNow()) {
     meter.style.display = 'block'; meterBar.style.width = `${Math.round(heat.frac * 100)}%`; meterBar.classList.toggle('hot', heat.frac > 0.7);
-    status.className = heat.locked ? 'warn' : ''; status.textContent = heat.locked ? `OVERHEATED · ${heat.lockT.toFixed(1)} s` : `HEAT ${Math.round(heat.h)} / ${heat.n}`;
+    status.className = heat.locked ? 'warn' : ''; status.style.display = 'none';   // sem indicativo de texto (HEAT / munição) no loadout
     marine.muzzleWorld(_from); marine.barrelDir(_dir); fx.vent(heat.locked, _from, _dir, dt);
   } else {
-    meter.style.display = 'none';
-    status.className = reloadT >= 0 ? 'warn' : ''; status.textContent = meleeNow() ? MELEES[meleeId].name.toUpperCase() : reloadT >= 0 ? 'RELOADING' : `${ammo} / ${w.mag}`;
+    meter.style.display = 'none'; status.style.display = 'none';
   }
   cam.position.set(0, 1.4 + (dist - 4) * 0.05, dist); cam.lookAt(0, 1.05, 0);
   renderer.render(scene, cam);
@@ -192,6 +191,7 @@ function refreshSave() {
 saveBtn.onclick = () => {
   if (!dirtyNow() || !saveWeaponChoice(weaponId) || !saveSidearmChoice(sideId) || !saveMeleeChoice(meleeId)) return;
   savedId = weaponId; savedSide = sideId; savedMelee = meleeId; applyWeapon();
+  if (window.parent !== window) window.parent.postMessage('loadout-saved', location.origin);   // aberta dentro da partida: a página-mãe avisa na tela do jogo
   toast(`${WEAPONS[weaponId].name} + ${SIDEARMS[sideId].name} + ${MELEES[meleeId].name} saved. It takes effect on your next spawn (in multiplayer, when you join a room).`);
 };
 
@@ -205,6 +205,13 @@ addEventListener('keydown', (e) => { if (e.code === 'Space' && !e.repeat) { e.pr
 addEventListener('keyup', (e) => { if (e.code === 'Space') release(); });
 addEventListener('blur', release);
 
+// aberta de dentro da partida (iframe em select.html): o botão vira "Return to the battle" e só avisa a página-mãe
+if (new URLSearchParams(location.search).get('embed') === '1' && window.parent !== window) {
+  const back = $('back'); back.textContent = '← Return to the battle';
+  const ret = () => window.parent.postMessage('loadout-close', location.origin);
+  back.addEventListener('click', (e) => { e.preventDefault(); ret(); });
+  addEventListener('keydown', (e) => { if (e.code === 'Escape') ret(); });
+}
 buildCards(); buildMarine();
 last = performance.now(); requestAnimationFrame(loop);
 window.__loadout = { get marine() { return marine; }, fx, choose, WEAPONS, SIDEARMS, MELEES };   // depuração

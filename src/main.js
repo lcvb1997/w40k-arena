@@ -193,7 +193,7 @@ function describe(key, ch) {
 }
 // ---- tela de nome de usuário (vem antes da seleção de personagem) ----
 const goTo = (url, text) => { showLoading(text); setTimeout(() => { location.href = url; }, 60); };   // loading em vez de tela preta enquanto a outra página carrega
-$('nameBtn').addEventListener('click', () => { if (state === 'menu') goTo('./index.html', 'Loading…'); });   // trocar o nome: volta para a página do nome
+$('nameBtn').addEventListener('click', () => { if (state === 'menu' && !net.connected) goTo('./index.html', 'Loading…'); });   // dentro de uma sala não sai da página: isso derrubaria a conexão (e o host)   // trocar o nome: volta para a página do nome
 // ---- modo de jogo: 'dm' (mata-mata na cidade) ou 'conquest' (mapa novo, pontos de captura) ----
 let gameMode = 'dm';
 try { if (localStorage.getItem('w40k_mode') === 'conquest') gameMode = 'conquest'; } catch { /* ok */ }
@@ -322,6 +322,25 @@ window.addEventListener('keydown', (e) => {
   else show('pause', true);
 });
 $('change').addEventListener('click', () => { show('pause', false); enterMenu(); });
+// Loadout de dentro da partida: abre /loadout.html num iframe por cima do jogo (a partida e a sala continuam vivas; sair da página as derrubaria).
+// O botão de voltar da página (modo ?embed=1) manda 'loadout-close'; o iframe é esvaziado para liberar a GPU.
+const loadoutFrame = $('loadoutFrame');
+$('pauseLoadout').addEventListener('click', () => { if (state !== 'play') return; loadoutFrame.src = './loadout.html?embed=1'; loadoutFrame.style.display = 'block'; if (document.pointerLockElement) document.exitPointerLock(); });
+let loadoutSaved = false;
+function gameNote(text, ms = 5000) {   // aviso temporário no topo da tela do jogo
+  let n = document.getElementById('gameNote');
+  if (!n) { n = document.createElement('div'); n.id = 'gameNote'; n.style.cssText = 'position:fixed;top:60px;left:50%;transform:translateX(-50%);z-index:60;padding:8px 16px;background:rgba(10,12,16,.85);border:1px solid #c9a227;color:#e8d9a0;font:600 14px Barlow,sans-serif;letter-spacing:.04em;pointer-events:none'; document.body.appendChild(n); }
+  n.textContent = text; n.style.display = 'block'; clearTimeout(n._t); n._t = setTimeout(() => { n.style.display = 'none'; }, ms);
+}
+window.addEventListener('message', (e) => {
+  if (e.origin !== location.origin) return;
+  if (e.data === 'loadout-saved') { loadoutSaved = true; return; }
+  if (e.data !== 'loadout-close' || loadoutFrame.style.display === 'none') return;
+  loadoutFrame.style.display = 'none'; loadoutFrame.src = 'about:blank';
+  if (loadoutSaved) { loadoutSaved = false; gameNote('Your loadout will change after your next respawn.'); }
+  window.focus();
+  if (state === 'play') { show('pause', false); try { canvas.requestPointerLock(); } catch { /* sem gesto: a tela de pausa reaparece abaixo */ } setTimeout(() => { if (state === 'play' && document.pointerLockElement !== canvas) show('pause', true); }, 150); }
+});
 canvas.addEventListener('click', () => {
   if (state === 'play' && document.pointerLockElement !== canvas) canvas.requestPointerLock();
 });
@@ -690,10 +709,12 @@ function lobbyShow(on) { $('lobby').classList.toggle('show', on); $('mpBtn').sty
 $('loadoutBtn').addEventListener('click', () => { if (state === 'menu') goTo('./loadout.html', 'Loading the loadout…'); });   // escolha da arma principal (src/loadout_page.js)
 function lobbyRender() {
   const on = net.connected;
+  $('nameBtn').style.pointerEvents = on ? 'none' : ''; $('nameBtn').style.opacity = on ? '.5' : '';   // trocar o nome sai da página: bloqueado dentro da sala
   $('lbConnect').style.display = on ? 'none' : ''; $('lbRoom').style.display = on ? 'block' : 'none';
   $('start').style.display = on ? 'none' : '';   // conectado: quem inicia a partida é o host pelo painel
   if (!on) return;
-  if (net.isHost && net.lobby.mode && net.lobby.mode !== gameMode && net.lobby.phase === 'lobby') setMode(net.lobby.mode);   // host que assumiu a sala numa migração: segue o modo dela
+  if (awaitRoomMode) { if (net.lobby.mode === gameMode) awaitRoomMode = false; }   // sala recém-criada: o 1º lobby vem com 'dm' antes do nosso set{mode}; não deixar isso sobrescrever a escolha
+  else if (net.isHost && net.lobby.mode && net.lobby.mode !== gameMode && net.lobby.phase === 'lobby') setMode(net.lobby.mode);   // host que assumiu a sala numa migração: segue o modo dela
   $('modeBtn').style.display = net.isHost ? '' : 'none';
   $('lbCodeShow').textContent = net.code || '';
   const L = net.lobby, me = net.me(), list = $('lbList'); list.textContent = '';
@@ -713,12 +734,14 @@ function lobbyRender() {
   const modeTxt = (inPlay ? net.matchMode : L.mode) === 'conquest' ? 'Conquest' : 'Deathmatch';
   $('lbHint').textContent = inPlay ? `Match in progress · ${modeTxt}` : `Mode: ${modeTxt} · ${rdy}/${L.players.length} ready · starts when everyone is ready${net.isHost ? ' (or press Start)' : ''} · pick your marine with ← → · Leave if you don't want to play`;
 }
+let awaitRoomMode = false;
 async function lobbyEnter(how) {
+  awaitRoomMode = how === 'host';
   $('lbErr').textContent = ''; $('lbJoin').disabled = $('lbCreate').disabled = true;
   $(how === 'host' ? 'lbCreate' : 'lbJoin').textContent = 'Connecting…';
   try { await (how === 'host' ? net.host(username, chapterKey) : net.join($('lbCode').value, username, chapterKey)); }
   catch (e) { $('lbErr').textContent = e.message; }
-  if (how === 'host' && net.connected) net.send({ t: 'set', mode: gameMode });   // a sala nasce com o modo escolhido no botão
+  if (how === 'host' && net.connected) net.send({ t: 'set', mode: gameMode }); else awaitRoomMode = false;   // a sala nasce com o modo escolhido no botão
   $('lbCreate').textContent = 'Create room'; $('lbJoin').textContent = 'Join';
   $('lbJoin').disabled = $('lbCreate').disabled = false; lobbyRender();
 }

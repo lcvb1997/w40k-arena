@@ -20,7 +20,7 @@
   .overlay { position:fixed; inset:0; display:none; flex-direction:column; align-items:center;
     justify-content:flex-end; padding-bottom:6vh; background:linear-gradient(transparent 40%, rgba(0,0,0,.85)); }
   .overlay.show { display:flex; }
-  #pause { justify-content:center; padding:0; background:rgba(0,0,0,.35); pointer-events:none; z-index:7; }
+  #pause { justify-content:center; padding:0; gap:14px; background:rgba(0,0,0,.35); pointer-events:none; z-index:7; }
   #pause button { pointer-events:auto; }
   h1 { margin:0 0 .3em; font-size:clamp(22px,4vw,44px); letter-spacing:.35em; text-transform:uppercase;
     color:var(--gold); text-shadow:0 0 12px #000, 0 2px 0 var(--blood); font-weight:normal; text-align:center; }
@@ -298,7 +298,9 @@
 
 <div id="pause" class="overlay">
   <div><button id="change" class="ghost">Change marine</button></div>
+  <div><button id="pauseLoadout" class="ghost">Loadout</button></div>
 </div>
+<iframe id="loadoutFrame" title="Loadout" style="display:none;position:fixed;inset:0;width:100%;height:100%;border:0;z-index:200;background:#14161b"></iframe>
 
 <div id="cross"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i><i class="d"></i><svg id="crossRing" viewBox="0 0 36 36"><circle class="bg" cx="18" cy="18" r="15"/><circle class="fg" id="crossRingFg" cx="18" cy="18" r="15"/></svg></div>
 <div id="hm"><b></b><b></b><b></b><b></b></div>
