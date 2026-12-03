@@ -8,7 +8,7 @@ const BASE = import.meta.env.BASE_URL;
 const loader = new THREE.TextureLoader();
 const texCache = {};
 function tex(name) {
-  if (!texCache[name]) { const t = loader.load(`${BASE}fx/melta/tex/${name}.png`); t.colorSpace = THREE.SRGBColorSpace; texCache[name] = t; }
+  if (!texCache[name]) { const t = loader.load(name.startsWith('blood_') ? `${BASE}fx/blood/${name}.png` : `${BASE}fx/melta/tex/${name}.png`); t.colorSpace = THREE.SRGBColorSpace; texCache[name] = t; }
   return texCache[name];
 }
 const ORANGE = new THREE.Color(1.0, 0.5, 0.12), HOT = new THREE.Color(1.0, 0.85, 0.55), WHITE = new THREE.Color(1, 1, 1);
@@ -102,6 +102,27 @@ export class WeaponFx {
       this._emit('env_building_fire_glow_g', pal.hot, _p, _zero, P.pool * 0.45, 0.9, { opacity: 1 });
     }
     this.light.position.copy(from).addScaledVector(_d, Math.min(3, len * 0.4)); this.light.intensity = P.light; this.light.distance = 12; this.lightT = 0.3;
+  }
+
+  // Chainsword: fumaça escura saindo dos dentes enquanto gira (unit_assault_chainsword_smoke_spray: ~10 partículas/s de VEH_SMOKE_DARK_RING, cinza (141-206), alfa baixo, cone de 65°)
+  chainSmoke(pos, dir) {
+    _m.set((Math.random() - 0.5) * 1.3, 0.2 + Math.random() * 0.5, (Math.random() - 0.5) * 1.3).addScaledVector(dir, 0.5 + Math.random() * 0.6);
+    const c = 0.55 + Math.random() * 0.25;
+    this._emit('veh_smoke', new THREE.Color(c, c, c), pos, _m, 0.12 + Math.random() * 0.08, 0.9 + Math.random() * 0.7, { grow: 0.4, additive: false, opacity: 0.32 });
+  }
+  // Sangue no acerto (impact_blood_hit_1_combo): leque de respingos (BLOOD_SPRAY_ALPHA_1-4, vermelho escuro, mistura normal), anel de sangue (BLOOD_SPEC_RING_1) e gotas com gravidade.
+  // pos = onde a lâmina bate; dir = direção do golpe (do atacante para o alvo)
+  blood(pos, dir) {
+    for (let i = 0; i < 9; i++) {
+      _m.set((Math.random() - 0.5) * 2.2, Math.random() * 1.6 - 0.2, (Math.random() - 0.5) * 2.2).addScaledVector(dir, 0.8 + Math.random() * 1.4);
+      const r = 0.35 + Math.random() * 0.4;
+      this._emit(`blood_spray_alpha_${1 + Math.floor(Math.random() * 4)}`, new THREE.Color(r, 0.02, 0.02), pos, _m, 0.22 + Math.random() * 0.2, 0.45 + Math.random() * 0.3, { g: 4, grow: 0.5, additive: false, opacity: 0.95 });
+    }
+    for (let i = 0; i < 14; i++) {   // gotas
+      _m.set((Math.random() - 0.5) * 3.2, Math.random() * 2.6, (Math.random() - 0.5) * 3.2).addScaledVector(dir, 1 + Math.random() * 2.2);
+      this._emit('blood_spray_alpha_1', new THREE.Color(0.42, 0.01, 0.01), pos, _m, 0.05 + Math.random() * 0.05, 0.5 + Math.random() * 0.4, { g: 9, additive: false, opacity: 1 });
+    }
+    this._emit('blood_spec_ring_1', new THREE.Color(0.55, 0.02, 0.02), pos, _zero, 0.18, 0.5, { grow: 0.9, additive: false, opacity: 0.8 });
   }
 
   update(dt) {

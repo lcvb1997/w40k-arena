@@ -10,7 +10,7 @@
 // o novo host tenta reclamá-lo num segundo Peer assim que o broker libera o id antigo. Se o sucessor não responde, passa-se ao próximo da fila.
 import { Room } from './room.js';
 import { paintWire } from './painter.js';
-import { loadWeaponChoice, loadSecondaryChoice } from './weapons.js';
+import { loadWeaponChoice, loadSidearmChoice, loadMeleeChoice } from './weapons.js';
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';   // sem 0/O/1/I para não confundir
 const newCode = () => Array.from({ length: 5 }, () => CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]).join('');
@@ -89,7 +89,7 @@ export class Net {
       c.on('error', () => h.close());
     });
   }
-  _joinMsg(name, chapter) { return { t: 'join', name, chapter, paint: paintWire(chapter), weapon: loadWeaponChoice(), side: loadSecondaryChoice() }; }
+  _joinMsg(name, chapter) { return { t: 'join', name, chapter, paint: paintWire(chapter), weapon: loadWeaponChoice(), sidearm: loadSidearmChoice(), melee: loadMeleeChoice() }; }
 
   // --- você cria a sala (vira o servidor) ---
   async host(name, chapter) {
@@ -163,7 +163,7 @@ export class Net {
   // =============== migração de host ===============
   _rejoinMsg() {
     const me = this.me() || {};
-    return { t: 'rejoin', id: this.id, name: me.name, chapter: me.chapter, paint: me.paint, weapon: me.weapon, side: me.side, ready: !!me.ready, inMatch: !!me.inMatch, alive: this.alive ? !!this.alive() : true };
+    return { t: 'rejoin', id: this.id, name: me.name, chapter: me.chapter, paint: me.paint, weapon: me.weapon, sidearm: me.sidearm, melee: me.melee, ready: !!me.ready, inMatch: !!me.inMatch, alive: this.alive ? !!this.alive() : true };
   }
   _migClear() {
     const g = this.mig; if (!g) return;

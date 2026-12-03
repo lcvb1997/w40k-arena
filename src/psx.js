@@ -1,26 +1,27 @@
 import * as THREE from 'three';
 
-// Resolução interna compartilhada com os shaders (vertex snapping).
-export const psxUniforms = { uRes: { value: new THREE.Vector2(512, 288) } };
+// Resolução interna compartilhada com os shaders: uRes = tamanho do render; uSnap = grade (mais grossa) em que os vértices dos personagens são presos.
+export const psxUniforms = { uRes: { value: new THREE.Vector2(512, 288) }, uSnap: { value: new THREE.Vector2(256, 144) } };
+export const SNAP_ALL = false;
+export const SNAP_SCALE = 0.4;   // grade de vértices = 40% da resolução do render (menor = mais tremida, mais PS1)
 
-const PSX_SNAP = false;
-
-// Material estilo PS1: sombreamento chapado + vértices presos à grade de pixels.
-export function psxMaterial(opts = {}) {
+// Material estilo PS1: sombreamento chapado e, com snap:true, vértices presos à grade de pixels (o "tremido" clássico dos modelos do PS1).
+// SNAP_ALL liga o snap em todo material psxMaterial (mundo incluso); com false só quem pede snap:true (personagens e armas) treme.
+export function psxMaterial({ snap = SNAP_ALL, ...opts } = {}) {
   const m = new THREE.MeshLambertMaterial({ flatShading: true, ...opts });
   m.onBeforeCompile = (shader) => {
-    shader.uniforms.uRes = psxUniforms.uRes;
-    // vertex snapping desativado (causava tremedeira/pixelado). Mude para true para reativar.
-    if (!PSX_SNAP) return;
-    shader.vertexShader = 'uniform vec2 uRes;\n' + shader.vertexShader.replace(
+    if (!snap) return;
+    shader.uniforms.uSnap = psxUniforms.uSnap;
+    shader.vertexShader = `uniform vec2 uSnap;
+` + shader.vertexShader.replace(
       '#include <project_vertex>',
       `#include <project_vertex>
        vec2 ndc = gl_Position.xy / gl_Position.w;
-       vec2 px = floor((ndc * 0.5 + 0.5) * uRes + 0.5);
-       gl_Position.xy = ((px / uRes) * 2.0 - 1.0) * gl_Position.w;`
+       vec2 px = floor((ndc * 0.5 + 0.5) * uSnap + 0.5);
+       gl_Position.xy = ((px / uSnap) * 2.0 - 1.0) * gl_Position.w;`
     );
   };
-  m.customProgramCacheKey = () => (PSX_SNAP ? 'psx' : 'psx-nosnap');
+  m.customProgramCacheKey = () => (snap ? 'psx-snap' : 'psx-nosnap');
   return m;
 }
 

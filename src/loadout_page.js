@@ -1,12 +1,12 @@
-// Página de loadout (/loadout.html): escolha da arma principal com o marine (qualquer capítulo/legião) segurando a arma, ficha com as barras e "Testar disparo".
+// Página de loadout (/loadout.html): escolha da arma principal, da pistola e da espada com o marine (qualquer capítulo/legião) segurando a arma, ficha com as barras e "Testar disparo".
 // A escolha vale para todas as facções e fica em localStorage ('w40k_weapon', src/weapons.js); o jogo a aplica no próximo spawn.
 import * as THREE from 'three';
 import { createMarine, loadMarines, loadWeaponAssets } from './marine.js';
 import { CHAPTERS } from './chapters.js';
-import { WEAPONS, WEAPON_IDS, SECONDARIES, SECONDARY_IDS, statRows, loadWeaponChoice, saveWeaponChoice, loadSecondaryChoice, saveSecondaryChoice, HeatState } from './weapons.js';
+import { WEAPONS, WEAPON_IDS, SIDEARMS, SIDEARM_IDS, MELEES, MELEE_IDS, statRows, meleeRows, loadWeaponChoice, saveWeaponChoice, loadSidearmChoice, saveSidearmChoice, loadMeleeChoice, saveMeleeChoice, HeatState } from './weapons.js';
 import { WeaponFx } from './weapon_fx.js';
 import { showLoading, hideLoading } from './loading.js';
-import { initAudio, playShot, playReload, playMeltagun, playMultimelta, playMeltaImpact, preloadMelta, playPistol, preloadPistol, playStormbolter, preloadStormbolter } from './audio.js';
+import { initAudio, playShot, playReload, playMeltagun, playMultimelta, playMeltaImpact, preloadMelta, playPistol, preloadPistol, playStormbolter, preloadStormbolter, playPowerSword, preloadPowerSword, playChainswordHit } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; };
@@ -15,10 +15,13 @@ let chapterKey = 'ultramarines';
 try { const k = sessionStorage.getItem(PREVIEW_KEY); if (CHAPTERS[k]) chapterKey = k; } catch { /* sem sessionStorage */ }
 let weaponId = loadWeaponChoice();   // arma em exibição
 let savedId = weaponId;               // arma gravada (a que o jogo usa no próximo spawn)
-let sideId = loadSecondaryChoice(), savedSide = sideId;   // secundária em exibição / gravada ('chainsword' | 'swordpistol')
-let tab = 'primary';                  // aba: 'primary' (tecla 1) | 'secondary' (tecla 2)
-const gunNow = () => (tab === 'secondary' && SECONDARIES[sideId].pistol ? 'boltpistol' : weaponId);   // arma de fogo em teste
-const meleeNow = () => tab === 'secondary' && !SECONDARIES[sideId].pistol;                            // aba da espada: o teste é um golpe
+let sideId = loadSidearmChoice(), savedSide = sideId;       // pistola em exibição / gravada ('none' | 'boltpistol' | 'plasmapistol')
+let meleeId = loadMeleeChoice(), savedMelee = meleeId;      // espada em exibição / gravada ('chainsword' | 'powersword')
+let tab = 'primary';                  // aba: 'primary' (tecla 1) | 'sidearm' (tecla 2) | 'melee' (tecla V; tecla 2 sem pistola)
+const TABS = ['primary', 'sidearm', 'melee'];
+const gunNow = () => (tab === 'sidearm' && sideId !== 'none' ? sideId : weaponId);   // arma de fogo em teste
+const meleeNow = () => tab === 'melee' || (tab === 'sidearm' && sideId === 'none');  // com a espada em mãos o teste é um golpe
+const semiNow = () => !!WEAPONS[gunNow()].oneHanded;                                 // pistola: um tiro por clique
 
 await Promise.all([loadMarines([CHAPTERS[chapterKey].model]), loadWeaponAssets()]);
 hideLoading();   // tela de loading (#boot): a página já está pronta
@@ -57,9 +60,9 @@ cv.addEventListener('pointerup', () => { drag = null; });
 cv.addEventListener('wheel', (e) => { e.preventDefault(); dist = Math.min(9, Math.max(2, dist * (1 + Math.sign(e.deltaY) * 0.08))); }, { passive: false });
 
 // ---- teste de disparo: mesmas regras do jogo (cadência, pente/recarga, calor) ----
-let spent = false, holding = false, ammo = WEAPONS[gunNow()].mag || 0, reloadT = -1, cooldown = 0, heat = null, audioOn = false;
+let swingN = 0, spent = false, holding = false, ammo = WEAPONS[gunNow()].mag || 0, reloadT = -1, cooldown = 0, heat = null, audioOn = false;
 const isChaos = () => CHAPTERS[chapterKey].side !== 'loyalist';
-function wake() { if (audioOn) return; audioOn = true; initAudio(); preloadMelta(); preloadPistol(); preloadStormbolter(); }
+function wake() { if (audioOn) return; audioOn = true; initAudio(); preloadMelta(); preloadPistol(); preloadStormbolter(); preloadPowerSword(); }
 function resetTest() {
   const w = WEAPONS[gunNow()]; ammo = w.mag || 0; reloadT = -1; cooldown = 0; heat = w.heat ? new HeatState(w) : null;
   fx.clear();
@@ -79,7 +82,7 @@ const st = {
   speed: 0, moveRel: 0, grounded: true, groundY: 0, firing: false, ads: true, aimPoint: null, reload: -1,
   onShot() {
     const w = WEAPONS[gunNow()];
-    if (w.kind === 'projectile') { if (gunNow() === 'boltpistol') spent = true; ammo--; (gunNow() === 'boltpistol' ? playPistol : gunNow() === 'stormbolter' ? playStormbolter : playShot)(isChaos()); if (ammo <= 0) startReload(); }
+    if (w.kind === 'projectile') { if (semiNow()) spent = true; if (w.heat) heat.shot(); else ammo--; (semiNow() ? (c) => playPistol(c, gunNow() === 'plasmapistol') : gunNow() === 'stormbolter' ? playStormbolter : playShot)(isChaos()); if (!w.heat && ammo <= 0) startReload(); }   // plasma: sem pente, só calor (o tiro carregado, botão direito, só no jogo)
     else { heat.shot(); cooldown = 1 / w.rate; (weaponId === 'multimelta' ? playMultimelta : playMeltagun)(0); }
   },
   onMuzzle() {   // a arma já está na pose de tiro: o estrondo sai agora
@@ -97,10 +100,15 @@ function loop(now) {
   cooldown = Math.max(0, cooldown - dt);
   let fire = false;
   if (!holding) spent = false;   // pistola semiautomática: um tiro por clique
-  if (w.kind === 'projectile') fire = holding && reloadT < 0 && ammo > 0 && !(gunNow() === 'boltpistol' && spent);
+  if (w.kind === 'projectile' && w.heat) { heat.update(dt); fire = holding && heat.canFire && !spent; }
+  else if (w.kind === 'projectile') fire = holding && reloadT < 0 && ammo > 0 && !(semiNow() && spent);
   else { heat.update(dt); fire = holding && heat.canFire && cooldown <= 0; }   // cone: segurando, repete na cadência da arma até superaquecer
-  if (meleeNow()) { fire = false; if (holding && !marine.meleeing) marine.melee('marine:melee_1', 1.4); }   // espada: segurar repete o golpe
-  st.firing = fire; st.reload = reloadT >= 0 ? reloadT / w.reload : -1;
+  if (meleeNow()) {   // espada: segurar repete o golpe (combo da espada escolhida)
+    fire = false;
+    const M = MELEES[meleeId];
+    if (holding && !marine.meleeing && marine.melee(M.swings[swingN % M.swings.length][0], M.rate)) { swingN++; if (meleeId === 'powersword') playPowerSword(0); else playChainswordHit(isChaos() ? 'chaos' : 'loyal', 0); }
+  }
+  st.firing = fire; st.reload = reloadT >= 0 && w.reload ? reloadT / w.reload : -1;
   marine.root.rotation.y = yaw;
   marine.update(dt, st);
   fx.update(dt);
@@ -111,7 +119,7 @@ function loop(now) {
     marine.muzzleWorld(_from); marine.barrelDir(_dir); fx.vent(heat.locked, _from, _dir, dt);
   } else {
     meter.style.display = 'none';
-    status.className = reloadT >= 0 ? 'warn' : ''; status.textContent = meleeNow() ? 'CHAINSWORD' : reloadT >= 0 ? 'RELOADING' : `${ammo} / ${w.mag}`;
+    status.className = reloadT >= 0 ? 'warn' : ''; status.textContent = meleeNow() ? MELEES[meleeId].name.toUpperCase() : reloadT >= 0 ? 'RELOADING' : `${ammo} / ${w.mag}`;
   }
   cam.position.set(0, 1.4 + (dist - 4) * 0.05, dist); cam.lookAt(0, 1.05, 0);
   renderer.render(scene, cam);
@@ -134,47 +142,47 @@ sel.onchange = async () => {
 };
 
 let cards = {};
-const cur = () => (tab === 'primary' ? weaponId : sideId);          // opção em exibição na aba
-const curSaved = () => (tab === 'primary' ? savedId : savedSide);
+const TAB_INFO = { primary: ['Primary weapon (key 1)', WEAPONS, WEAPON_IDS], sidearm: ['Sidearm (key 2)', SIDEARMS, SIDEARM_IDS], melee: ['Melee weapon (key V; key 2 without a sidearm)', MELEES, MELEE_IDS] };
+const cur = () => (tab === 'primary' ? weaponId : tab === 'sidearm' ? sideId : meleeId);          // opção em exibição na aba
+const curSaved = () => (tab === 'primary' ? savedId : tab === 'sidearm' ? savedSide : savedMelee);
 function buildCards() {
   $('cards').innerHTML = ''; cards = {};
-  $('cardsTitle').textContent = tab === 'primary' ? 'Primary weapon (key 1)' : 'Secondary weapons (key 2)';
-  for (const id of tab === 'primary' ? WEAPON_IDS : SECONDARY_IDS) {
-    const w = tab === 'primary' ? WEAPONS[id] : SECONDARIES[id], b = el('button', 'card', `<b>${w.name}<i class="tag">Saved</i></b><span>${w.desc}</span>`);
+  const [title, table, ids] = TAB_INFO[tab];
+  $('cardsTitle').textContent = title;
+  for (const id of ids) {
+    const w = table[id], b = el('button', 'card', `<b>${w.name}<i class="tag">Saved</i></b><span>${w.desc}</span>`);
     b.onclick = () => { wake(); choose(id); };
     $('cards').appendChild(b); cards[id] = b;
   }
-  for (const t of ['primary', 'secondary']) $(`tab_${t}`).classList.toggle('on', t === tab);
+  for (const t of TABS) $(`tab_${t}`).classList.toggle('on', t === tab);
 }
-for (const t of ['primary', 'secondary']) $(`tab_${t}`).onclick = () => { if (tab === t) return; tab = t; buildCards(); applyWeapon(); };
-const MELEE_ROWS = [   // chainsword (src/main.js: MELEE_DAMAGE / MELEE_RANGE / MELEE_RATE)
-  { label: 'Damage', text: '34', bar: 0.34 }, { label: 'Reach', text: '2.6 m', bar: 2.6 / 140 * 4 }, { label: 'Swings', text: '1.5/s', bar: 1.5 / 6 }, { label: 'Mobility', text: '100%', bar: 1 },
-];
+for (const t of TABS) $(`tab_${t}`).onclick = () => { if (tab === t) return; tab = t; buildCards(); applyWeapon(); };
 function renderStats() {
   const box = $('stats'); box.innerHTML = '';
   const add = (rows) => { for (const r of rows) box.appendChild(el('div', 'stat', `<u>${r.label}</u><div class="bar"><i style="width:${Math.round(r.bar * 100)}%"></i></div><em>${r.text}</em>`)); };
   if (tab === 'primary') add(statRows(WEAPONS[weaponId]));
-  else if (SECONDARIES[sideId].pistol) { add(statRows(WEAPONS.boltpistol)); box.appendChild(el('h2', '', 'Chainsword (V only)')); add(MELEE_ROWS); }
-  else add(MELEE_ROWS);
+  else if (tab === 'sidearm' && sideId !== 'none') { add(statRows(WEAPONS[sideId])); box.appendChild(el('h2', '', `${MELEES[meleeId].name} (V only)`)); add(meleeRows(MELEES[meleeId])); }
+  else add(meleeRows(MELEES[meleeId]));
 }
 let toastT = 0;
 function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2600); }
-// a prévia mostra sempre o kit completo (pistola/espada vêm da secundária escolhida); a aba define o que está em mãos
+// a prévia mostra sempre o kit completo (pistola/espada vêm da escolha de cada aba); a aba define o que está em mãos
 function applyWeapon() {
-  const side = marine.setSidearm(SECONDARIES[sideId].pistol);
+  const side = marine.setSidearm(sideId);
   const ok = marine.setPrimary(weaponId);
-  marine.setWeapon(tab === 'primary' ? 'bolter' : SECONDARIES[sideId].pistol && side ? 'pistol' : 'chainsword');
+  marine.setMelee(meleeId);
+  marine.setWeapon(tab === 'primary' ? 'bolter' : tab === 'sidearm' && side ? 'pistol' : 'chainsword');
   for (const id of Object.keys(cards)) { cards[id].classList.toggle('on', id === cur()); cards[id].classList.toggle('saved', id === curSaved()); }
   $('test').textContent = meleeNow() ? 'Test swing' : 'Test fire';
-  $('note').textContent = (ok && (side || !SECONDARIES[sideId].pistol) ? '' : 'No model for this weapon on this armour yet: showing the default. ') + (dirtyNow() ? 'Not saved yet: press “Save loadout” to use it in battle.' : '');
+  $('note').textContent = (ok && (side || sideId === 'none') ? '' : 'No model for this weapon on this armour yet: showing the default. ') + (dirtyNow() ? 'Not saved yet: press “Save loadout” to use it in battle.' : '');
   renderStats(); resetTest(); refreshSave();
 }
-const dirtyNow = () => weaponId !== savedId || sideId !== savedSide;
-// clicar num cartão só mostra a arma; quem grava é o botão "Save loadout" (primária e secundária juntas)
+const dirtyNow = () => weaponId !== savedId || sideId !== savedSide || meleeId !== savedMelee;
+// clicar num cartão só mostra a arma; quem grava é o botão "Save loadout" (primária, pistola e espada juntas)
 function choose(id) {
   if (id === cur()) return;
-  if (tab === 'primary') weaponId = id; else sideId = id;
-  applyWeapon();
+  if (tab === 'primary') weaponId = id; else if (tab === 'sidearm') sideId = id; else meleeId = id;
+  swingN = 0; applyWeapon();
 }
 const saveBtn = $('save');
 function refreshSave() {
@@ -182,9 +190,9 @@ function refreshSave() {
   saveBtn.disabled = !dirty; saveBtn.classList.toggle('dirty', dirty); saveBtn.textContent = dirty ? 'Save loadout' : 'Saved ✓';
 }
 saveBtn.onclick = () => {
-  if (!dirtyNow() || !saveWeaponChoice(weaponId) || !saveSecondaryChoice(sideId)) return;
-  savedId = weaponId; savedSide = sideId; applyWeapon();
-  toast(`${WEAPONS[weaponId].name} + ${SECONDARIES[sideId].name} saved. It takes effect on your next spawn (in multiplayer, when you join a room).`);
+  if (!dirtyNow() || !saveWeaponChoice(weaponId) || !saveSidearmChoice(sideId) || !saveMeleeChoice(meleeId)) return;
+  savedId = weaponId; savedSide = sideId; savedMelee = meleeId; applyWeapon();
+  toast(`${WEAPONS[weaponId].name} + ${SIDEARMS[sideId].name} + ${MELEES[meleeId].name} saved. It takes effect on your next spawn (in multiplayer, when you join a room).`);
 };
 
 // botão "Testar disparo" e barra de espaço
@@ -199,4 +207,4 @@ addEventListener('blur', release);
 
 buildCards(); buildMarine();
 last = performance.now(); requestAnimationFrame(loop);
-window.__loadout = { get marine() { return marine; }, fx, choose, WEAPONS, SECONDARIES };   // depuração
+window.__loadout = { get marine() { return marine; }, fx, choose, WEAPONS, SIDEARMS, MELEES };   // depuração

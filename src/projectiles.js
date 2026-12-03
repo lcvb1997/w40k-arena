@@ -12,16 +12,18 @@ const SPHERES = [[1.66, 0.22, true], [1.2, 0.4, false], [0.7, 0.45, false]]; // 
 const FALLBACK = SPHERES.map(([h, r, head]) => ({ h, r, head }));   // unidade sem modelo (o jogador local): 3 esferas fixas
 const LEN_CORE = 0.8, LEN_TRAIL = 3.2;
 
-let sparkTex = null;
-function getSparkTex() {
-  if (sparkTex) return sparkTex;
+const sparkTexs = {};
+function getSparkTex(plasma = false) {   // plasma: o mesmo clarão em azul-esverdeado
+  const k = plasma ? 'plasma' : 'bolt';
+  if (sparkTexs[k]) return sparkTexs[k];
   const c = document.createElement('canvas'); c.width = c.height = 32;
   const g = c.getContext('2d');
   const rg = g.createRadialGradient(16, 16, 0, 16, 16, 15);
-  rg.addColorStop(0, 'rgba(255,255,220,1)'); rg.addColorStop(0.35, 'rgba(255,170,60,0.9)'); rg.addColorStop(1, 'rgba(255,90,10,0)');
+  if (plasma) { rg.addColorStop(0, 'rgba(235,255,255,1)'); rg.addColorStop(0.35, 'rgba(90,200,255,0.9)'); rg.addColorStop(1, 'rgba(30,90,255,0)'); }
+  else { rg.addColorStop(0, 'rgba(255,255,220,1)'); rg.addColorStop(0.35, 'rgba(255,170,60,0.9)'); rg.addColorStop(1, 'rgba(255,90,10,0)'); }
   g.fillStyle = rg; g.fillRect(0, 0, 32, 32);
-  sparkTex = new THREE.CanvasTexture(c); sparkTex.magFilter = sparkTex.minFilter = THREE.NearestFilter; sparkTex.generateMipmaps = false;
-  return sparkTex;
+  const t = sparkTexs[k] = new THREE.CanvasTexture(c); t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false;
+  return t;
 }
 
 export class Projectiles {
@@ -41,6 +43,10 @@ export class Projectiles {
     this.coreMat = new THREE.MeshBasicMaterial({ color: 0xfff0b0, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false });
     this.trailMat = new THREE.MeshBasicMaterial({ color: 0xff7a22, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.55, fog: false });
     this.sparkMat = new THREE.SpriteMaterial({ map: getSparkTex(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false });
+    // pistola de plasma: projétil e faíscas azuis
+    this.plasmaCoreMat = new THREE.MeshBasicMaterial({ color: 0xd8ffff, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false });
+    this.plasmaTrailMat = new THREE.MeshBasicMaterial({ color: 0x2fa8ff, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.6, fog: false });
+    this.plasmaSparkMat = new THREE.SpriteMaterial({ map: getSparkTex(true), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false });
     this.tmpV = new THREE.Vector3(); this.tmpV2 = new THREE.Vector3(); this.tmpV3 = new THREE.Vector3();
   }
 
@@ -84,37 +90,40 @@ export class Projectiles {
 
   fire(origin, target, fallbackDir, bodyPoint, team = 'player', shooter = 'player', owner = null, cosmetic = false, w = null) {   // w: arma (src/weapons.js) para dano/alcance próprios; sem ela, o bolter. cosmetic: só visual (tiro de jogador remoto; o dano quem decide é o atirador/host)
     // 1) cano dentro de um sólido: o tiro explode ali mesmo
-    if (this.world.insideSolid(origin)) { this.impact(origin.clone(), null); return; }
+    if (this.world.insideSolid(origin)) { this.impact(origin.clone(), null, w); return; }
     // 2) parede entre o corpo e o cano (encostado na estrutura, cano para o outro lado): explode no ponto de contato
     if (bodyPoint) {
       const seg = origin.clone().sub(bodyPoint), len = seg.length();
       if (len > 0.01) {
         const sd = seg.divideScalar(len);
         const wh = this.world.raycast(bodyPoint, sd, len);
-        if (wh) { this.impact(wh.point, wh.normal); return; }
+        if (wh) { this.impact(wh.point, wh.normal, w); return; }
       }
     }
     const dir = target.clone().sub(origin);
     if (dir.length() < 2) dir.copy(fallbackDir); // alvo colado no cano: usa a direção da câmera
     dir.normalize();
     const g = new THREE.Group();
-    const core = new THREE.Mesh(this.coreGeo, this.coreMat), trail = new THREE.Mesh(this.trailGeo, this.trailMat);
+    const pl = !!(w && w.plasma), core = new THREE.Mesh(this.coreGeo, pl ? this.plasmaCoreMat : this.coreMat), trail = new THREE.Mesh(this.trailGeo, pl ? this.plasmaTrailMat : this.trailMat);
     core.scale.z = trail.scale.z = 0.02;   // nasce sem comprimento e cresce com a distância (ver update)
     g.add(core, trail);
+    const size = w && w.size > 1 ? w.size : 1;   // plasma carregado: projétil mais grosso (a espessura, não o comprimento)
+    if (size > 1) { core.scale.x = core.scale.y = trail.scale.x = trail.scale.y = size; }
     g.position.copy(origin);
     g.lookAt(origin.clone().add(dir));
     this.scene.add(g);
-    this.bolts.push({ g, dir, dist: 0, team, shooter, owner, near: false, cosmetic, w: w || WEAPONS.bolter, max: w ? w.maxRange : MAX_RANGE });
+    this.bolts.push({ g, dir, dist: 0, team, shooter, owner, near: false, cosmetic, pad: (size - 1) * 0.12, w: w || WEAPONS.bolter, max: w ? w.maxRange : MAX_RANGE });
   }
 
-  impact(point, normal) {
+  impact(point, normal, w = null, k = 1) {   // w: a arma do tiro (plasma = faíscas azuis); k: tamanho do clarão (plasma carregado)
+    const sm = w && w.plasma ? this.plasmaSparkMat : this.sparkMat;
     // clarão + faíscas que saltam e caem
-    const flash = new THREE.Sprite(this.sparkMat);
-    flash.position.copy(point); flash.scale.setScalar(0.9);
+    const flash = new THREE.Sprite(sm);
+    flash.position.copy(point); flash.scale.setScalar(0.9 * k);
     this.scene.add(flash);
     this.fx.push({ obj: flash, life: 0.12, max: 0.12, vel: null, grow: 1.6 });
     for (let i = 0; i < 7; i++) {
-      const s = new THREE.Sprite(this.sparkMat);
+      const s = new THREE.Sprite(sm);
       s.position.copy(point); s.scale.setScalar(0.13 + Math.random() * 0.08);
       const v = new THREE.Vector3((Math.random() - 0.5), Math.random() * 0.9 + 0.2, (Math.random() - 0.5)).multiplyScalar(3.5 + Math.random() * 3);
       if (normal) v.addScaledVector(normal, 2.5);
@@ -157,7 +166,7 @@ export class Projectiles {
       const hs = this.hitOf(u); let best = Infinity;
       for (let si = 0; si < hs.length; si++) { this.sphereCenter(u, si, tc); best = Math.min(best, inCone(hs[si].r)); }
       if (best > w.maxRange) continue;
-      this.lastHead = false;   // lido pelo callback de abate (main.js) durante damage()
+      this.lastHead = false; this.lastTier = 0;   // lido pelo callback de abate (main.js) durante damage()
       if (shooter === 'player' && this.onHit) this.onHit(false, u);
       u.damage(damageAt(w, best), team, owner); res.victims++;
     }
@@ -195,7 +204,7 @@ export class Projectiles {
         if (dx * dx + dz * dz > (step + 4) * (step + 4)) continue;
         const hs = this.hitOf(u);
         for (let si = 0; si < hs.length; si++) {
-          const r = hs[si].r, isHead = hs[si].head;
+          const r = hs[si].r + b.pad, isHead = hs[si].head;   // pad: o disparo carregado de plasma é mais largo
           const c = this.tmpV.copy(this.sphereCenter(u, si, this.tmpV3)).sub(p);
           const t = Math.max(0, Math.min(step, c.dot(b.dir)));
           const d = c.sub(this.tmpV2.copy(b.dir).multiplyScalar(t)).length();
@@ -207,14 +216,14 @@ export class Projectiles {
       if (hitT <= step) {
         if (hitUnit) {
           if (!b.cosmetic && !hitAlly) {
-            this.lastHead = headHit;   // lido pelo callback de abate (main.js) durante damage()
+            this.lastHead = headHit; this.lastTier = b.w.tier | 0;   // lastTier: carga do tiro de plasma (0 rápido, 1 carregado, 2 sobrecarga), vai ao host junto do acerto; lido pelo callback de abate (main.js) durante damage()
             if (b.shooter === 'player' && this.onHit) this.onHit(headHit, hitUnit);   // som de acerto (antes do dano, para o abate soar por cima)
             hitUnit.damage(hitDamage(b.w, b.dist + hitT, headHit), b.team, b.owner);
             if (headHit && this.onHeadshot && b.shooter === 'player') this.onHeadshot(hitUnit);
           }
         }
         if (hitTarget) { const was = hitTarget.alive; hitTarget.damage(hitDamage(b.w, b.dist + hitT, false) * (DAMAGE / UNIT_DAMAGE)); if (was && !hitTarget.alive && this.onKill) this.onKill(hitTarget); }   // o boneco não tem cabeça separada: sempre dano de corpo
-        this.impact(p.clone().addScaledVector(b.dir, hitT), normal);
+        this.impact(p.clone().addScaledVector(b.dir, hitT), normal, b.w, b.w.size || 1);
         this.scene.remove(b.g); this.bolts.splice(i, 1); continue;
       }
       p.addScaledVector(b.dir, step); b.dist += step;

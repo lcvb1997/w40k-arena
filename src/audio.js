@@ -201,37 +201,53 @@ export function playMultimelta(dist = 0) {   // 1 tiro, mais grave e pesado que 
   const buf = pickMelta('multimelta'); if (!buf) return;
   return play('', { gain: 1.0 * Math.max(0.25, 1 / (1 + dist / 25)), rate: 0.93 + Math.random() * 0.05 }, buf);
 }
-// ---- Pistola bolter (tools/dow/export_pistol.py -> public/audio/pistol/*.wav): um tiro por disparo (marines: sm_1..5, Caos: chaos_1..4). Carrega sob demanda. ----
-const PISTOL_COUNT = { sm: 5, chaos: 4 };
+// ---- Pistolas (tools/dow/export_pistol.py -> public/audio/pistol/*.wav, bolter: marines sm_1..5, Caos chaos_1..4; tools/dow/export_blades.py -> public/audio/plasma/*.wav, plasma: sm_1..7, chaos_1..5).
+// Um tiro por disparo. Carrega sob demanda. ----
+const PISTOL_SETS = { bolt: { dir: 'pistol', sm: 5, chaos: 4 }, plasma: { dir: 'plasma', sm: 7, chaos: 5 } };
 const pBufs = {};
 let pLoading = null;
 function pistolLoad() {
   if (!ctx) return null;
-  if (!pLoading) pLoading = Promise.all(Object.entries(PISTOL_COUNT).flatMap(([k, n]) => Array.from({ length: n }, (_, i) => {
-    const name = `${k}_${i + 1}`;
-    return fetch(`${BASE}audio/pistol/${name}.wav`).then((r) => r.arrayBuffer()).then((b) => ctx.decodeAudioData(b)).then((buf) => { pBufs[name] = buf; }).catch(() => {});
-  })));
+  if (!pLoading) pLoading = Promise.all(Object.entries(PISTOL_SETS).flatMap(([kind, set]) => ['sm', 'chaos'].flatMap((fam) => Array.from({ length: set[fam] }, (_, i) => {
+    const name = `${kind}_${fam}_${i + 1}`;
+    return fetch(`${BASE}audio/${set.dir}/${fam}_${i + 1}.wav`).then((r) => r.arrayBuffer()).then((b) => ctx.decodeAudioData(b)).then((buf) => { pBufs[name] = buf; }).catch(() => {});
+  }))));
   return pLoading;
 }
-export function preloadPistol() { return pistolLoad(); }
-let pLast = -1, pCur = null;   // tiro anterior ainda soando (o sample dura ~1,5 s e a cadência é de ~3 tiros/s): o novo corta o antigo
-function pickPistol(chaos) {
-  const k = chaos ? 'chaos' : 'sm', n = PISTOL_COUNT[k]; let i; do { i = 1 + Math.floor(Math.random() * n); } while (i === pLast && n > 1); pLast = i;
-  return pBufs[`${k}_${i}`];
+export function preloadPistol() { pcEnsure(); return pistolLoad(); }
+const pLast = { bolt: -1, plasma: -1 };
+let pCur = null;   // tiro anterior ainda soando (o sample dura ~1,5 s e a cadência é de ~3 tiros/s): o novo corta o antigo
+function pickPistol(chaos, plasma) {
+  const kind = plasma ? 'plasma' : 'bolt', fam = chaos ? 'chaos' : 'sm', n = PISTOL_SETS[kind][fam]; let i; do { i = 1 + Math.floor(Math.random() * n); } while (i === pLast[kind] && n > 1); pLast[kind] = i;
+  return pBufs[`${kind}_${fam}_${i}`];
 }
-export function playPistol(chaos = false) {   // tiro do jogador local
+// Som de carga da pistola de plasma (pc_charge.fda do DoW, tools/dow/export_plasma_charge.py): toca ao passar do toque curto e acompanha a carga; some ao soltar/cancelar
+let pcBuf = null, pcLoad = false, pcCur = null;
+function pcEnsure() { if (!ctx || pcLoad) return; pcLoad = true; fetch(`${BASE}audio/plasma/charge.wav`).then((r) => r.arrayBuffer()).then((b) => ctx.decodeAudioData(b)).then((b) => { pcBuf = b; }).catch(() => {}); }
+export function plasmaChargeStart(dur = 0.9) {
+  if (!ctx) return;
+  if (!pcBuf) { pcEnsure(); return; }
+  plasmaChargeStop(0.02);
+  const src = play('', { gain: 0.7, rate: Math.min(1.6, Math.max(0.6, pcBuf.duration / dur)) }, pcBuf); if (!src) return;
+  pcCur = { src, g: src._g }; src.onended = () => { if (pcCur && pcCur.src === src) pcCur = null; };
+}
+export function plasmaChargeStop(fade = 0.08) {
+  if (!pcCur || !ctx) return;
+  const t = ctx.currentTime, g = pcCur.g.gain; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(0, t + fade); pcCur.src.stop(t + fade + 0.01); pcCur = null;
+}
+export function playPistol(chaos = false, plasma = false) {   // tiro do jogador local
   if (!ctx) return;
   pistolLoad();
-  const buf = pickPistol(chaos); if (!buf) return;
+  const buf = pickPistol(chaos, plasma); if (!buf) return;
   if (pCur) { const t = ctx.currentTime, g = pCur.g.gain; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(0, t + 0.05); pCur.src.stop(t + 0.06); pCur = null; }
-  const src = play('', { gain: 0.85, rate: 0.97 + Math.random() * 0.06 }, buf);
+  const src = play('', { gain: plasma ? 0.8 : 0.85, rate: 0.97 + Math.random() * 0.06 }, buf);
   if (!src) return;
   pCur = { src, g: src._g }; src.onended = () => { if (pCur && pCur.src === src) pCur = null; };
 }
-export function playPistolAt(dist, pan = 0, chaos = false) {   // tiro de outro atirador: volume e pan pela posição, só o começo do sample, limite de vozes
+export function playPistolAt(dist, pan = 0, chaos = false, plasma = false) {   // tiro de outro atirador: volume e pan pela posição, só o começo do sample, limite de vozes
   if (!ctx || dist > 70 || activeOther >= 12) return;
   pistolLoad();
-  const buf = pickPistol(chaos); if (!buf) return;
+  const buf = pickPistol(chaos, plasma); if (!buf) return;
   const src = ctx.createBufferSource(); src.buffer = buf;
   src.playbackRate.value = 0.95 + Math.random() * 0.1;
   const g = ctx.createGain(); g.gain.value = 0.7 / (1 + dist / 7);
@@ -239,6 +255,24 @@ export function playPistolAt(dist, pan = 0, chaos = false) {   // tiro de outro 
   g.connect(ctx.destination);
   activeOther++; src.onended = () => { activeOther--; };
   src.start(0, 0, 0.6);
+}
+// ---- Espada de energia (tools/dow/export_blades.py -> public/audio/powersword/hit_1..4.wav; o DoW não tem sons próprios dela para o Caos): zumbido/corte a cada golpe. ----
+const PS_COUNT = 4, psBufs = [];
+let psLoading = null, psLast = -1, psCur = null;
+function psLoad() {
+  if (!ctx) return null;
+  if (!psLoading) psLoading = Promise.all(Array.from({ length: PS_COUNT }, (_, i) => fetch(`${BASE}audio/powersword/hit_${i + 1}.wav`).then((r) => r.arrayBuffer()).then((b) => ctx.decodeAudioData(b)).then((buf) => { psBufs[i] = buf; }).catch(() => {})));
+  return psLoading;
+}
+export function preloadPowerSword() { return psLoad(); }
+export function playPowerSword(dist = 0) {
+  if (!ctx) return;
+  psLoad();
+  let i; do { i = Math.floor(Math.random() * PS_COUNT); } while (i === psLast && PS_COUNT > 1); psLast = i;
+  const buf = psBufs[i]; if (!buf) return;
+  if (psCur) { try { psCur._g.gain.setTargetAtTime(0, ctx.currentTime, 0.04); } catch {} }   // um golpe novo abafa o anterior
+  psCur = play('', { gain: 0, rate: 0.97 + Math.random() * 0.06 }, buf);
+  if (psCur) psCur._g.gain.value = 0.8 * Math.max(0.3, 1 / (1 + dist / 12));
 }
 // ---- Storm bolter (tools/dow/export_stormbolter.py -> public/audio/stormbolter/sb_1..5.wav): cada amostra é uma RAJADA contínua de ~2,4 s (~14 tiros/s), não um tiro.
 // Laço = 20 períodos exatos de 70,57 ms (3112 amostras) começando 3 períodos depois do 1º tiro: sem emenda audível. Jogador local: a rajada toca em laço enquanto os tiros chegam e cai com fade ~0,2 s depois do último. Outros atiradores: uma fatia curta da rajada por tiro. ----
@@ -260,7 +294,7 @@ export function playStormbolter() {   // chamado a cada tiro do jogador local
   clearTimeout(sbTimer); sbTimer = setTimeout(sbStop, 210);
   if (sbCur) return;
   const buf = sbBufs[Math.floor(Math.random() * SB_COUNT)] || sbBufs.find(Boolean); if (!buf) return;
-  const src = play('', { gain: 0.85 }, buf); if (!src) return;
+  const src = play('', { gain: 0.42 }, buf); if (!src) return;
   src.loop = true; src.loopStart = SB_LOOP[0]; src.loopEnd = SB_LOOP[1];
   sbCur = { src, g: src._g }; src.onended = () => { if (sbCur && sbCur.src === src) sbCur = null; };
 }
@@ -270,7 +304,7 @@ export function playStormbolterAt(dist, pan = 0) {   // tiro de outro atirador
   sbLoad();
   const buf = sbBufs[Math.floor(Math.random() * SB_COUNT)] || sbBufs.find(Boolean); if (!buf) return;
   const src = ctx.createBufferSource(); src.buffer = buf; src.playbackRate.value = 0.95 + Math.random() * 0.1;
-  const g = ctx.createGain(); g.gain.value = 0.6 / (1 + dist / 7);
+  const g = ctx.createGain(); g.gain.value = 0.32 / (1 + dist / 7);
   if (ctx.createStereoPanner) { const pn = ctx.createStereoPanner(); pn.pan.value = Math.max(-0.9, Math.min(0.9, pan)); src.connect(pn).connect(g); } else src.connect(g);
   g.connect(ctx.destination);
   activeOther++; src.onended = () => { activeOther--; };
@@ -318,7 +352,7 @@ function trimmed(buf) { // corta o silêncio do começo e do fim
 let voiceCurPri = 0;
 export async function playVoice(faction, unit, cats, { gain = 0.9, rate = 1, priority = 0 } = {}) {
   if (!ctx) return 0;
-  if (voiceBusy() && priority < 2) return 0;   // uma fala só termina quando acaba; exceção: o grito de abate (priority 2) a interrompe
+  if (voiceBusy() && (priority < 2 || priority < voiceCurPri)) return 0;   // uma fala só termina quando acaba; exceção: abate (2) e morte (3) interrompem; a morte nunca é cortada por menor prioridade
   const m = (await loadManifest())?.[faction]?.[unit];
   const list = [].concat(cats).flatMap((c) => m?.[c] || []);
   if (!list.length) return 0;
@@ -329,7 +363,7 @@ export async function playVoice(faction, unit, cats, { gain = 0.9, rate = 1, pri
   if (!v) {
     try { v = voiceBufs[f.file] = trimmed(await ctx.decodeAudioData(await (await fetch(`${BASE}audio/voz/${f.file}`)).arrayBuffer())); } catch { return 0; }
   }
-  if (voiceBusy() && priority < 2) return 0;   // outra fala começou enquanto carregava este arquivo: não corta, descarta
+  if (voiceBusy() && (priority < 2 || priority < voiceCurPri)) return 0;   // outra fala começou enquanto carregava este arquivo: não corta, descarta
   if (voiceCur) { try { voiceCur.stop(); } catch {} }   // só o grito de abate (priority 2) chega aqui com fala tocando: toma a frente
   voiceCurPri = priority;
   const src = ctx.createBufferSource(); src.buffer = v.buf;

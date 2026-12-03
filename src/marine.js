@@ -15,7 +15,7 @@ const cache = {};
 let clips = null; // { nome: { frames, duration, root: Vector3[], bones: { osso: Quaternion[] } } }
 // Corpo a corpo (tools/dow/bake_melee.py -> public/anims/dow_melee.json): chaves '<projeto>:<clipe>' (marine, sergeant, assault). Ossos parados ficam fora do clipe (= identidade).
 let meleeClips = null;
-let swordGltf = null, chaosSwordGltf = null; // chaosSwordGltf: tools/dow/extract_chaos_sword.py -> chaos_chainsword.glb (mesmo referencial). swordGltf: Chainsword (tools/blender/export_chainsword.py -> public/models/chainsword.glb), no referencial do osso marine_chainsword
+let swordModels = null; // { chainsword: [leal, caos], powersword: [leal, caos] } (GLTFs). Caos chainsword: tools/dow/extract_chaos_sword.py -> chaos_chainsword.glb (mesmo referencial). swordGltf: Chainsword (tools/blender/export_chainsword.py -> public/models/chainsword.glb), no referencial do osso marine_chainsword
 // Chainsword: o DoW segura na mão esquerda; aqui é espelhada para a mão direita (ver SWORD_REST abaixo)
 // referencial do osso da espada no repouso (espaço do modelo; osso marine_chainsword do sm_*.glb): a malha dos dois chainsword.glb está nele
 const SWORD_REST = new THREE.Matrix4().fromArray([0.996808, 0.068438, 0.041116, 0.0, 0.041116, -0.881481, 0.470425, 0.0, 0.068438, -0.467233, -0.881481, 0.0, -0.605155, 0.96365, 0.355083, 1.0]);
@@ -75,7 +75,9 @@ export async function loadMarines(keys) {
   ]);
   clips = parse(raw);
   meleeClips = parse(rawMelee);
-  [swordGltf, chaosSwordGltf] = await Promise.all(['chainsword', 'chaos_chainsword'].map((n) => loader.loadAsync(`${import.meta.env.BASE_URL}models/${n}.glb`)));
+  // espadas (referencial do osso da espada): chainsword (Blender / extract_chaos_sword.py) e espada de energia (tools/dow/extract_blades.py)
+  const sw = await Promise.all(['chainsword', 'chaos_chainsword', 'powersword', 'chaos_powersword'].map((n) => loader.loadAsync(`${import.meta.env.BASE_URL}models/${n}.glb`)));
+  swordModels = { chainsword: [sw[0], sw[1]], powersword: [sw[2], sw[3]] };
 }
 
 // Armas do slot principal além do bolter (meltagun, multi-melta): malhas do DoW (tools/dow/extract_melta.py -> public/models/weapons/*.glb) + encaixe por modelo
@@ -105,9 +107,11 @@ export async function loadWeaponAssets() {
 // pistola bolter (tools/dow/bake_pistol.py a partir dos clipes de pistola do kit Chaos do UA: idle_fire_01_pistol / idle_tracking_01_pistol / move_01_pistol), serve aos dois lados.
 // Uma mão só: a esquerda fica livre (e, no kit, segura a chainsword); na recarga ela vai ao pente, na base da empunhadura (PISTOL_MAG, referencial da arma como em reload.js; ajustável).
 const PISTOL_MAG = [0.04, -0.13, -0.07];
-const WEAPON_ANIM = { boltpistol: { fire: 'pistol_fire', idle: 'pis_idle_1', run: 'pis_run_1', pad: 0 }, meltagun: { fire: 'flamer_fire', pad: 0 }, multimelta: { fire: 'heavy_fire', idle: 'heavy_idle', run: 'heavy_run', pad: 0 } };
+const PISTOL_ANIM = { fire: 'pistol_fire', idle: 'pis_idle_1', run: 'pis_run_1', pad: 0 };   // a pistola de plasma usa os mesmos clipes (o DoW não tem clipes próprios dela)
+const PISTOLS = ['boltpistol', 'plasmapistol'];
+const WEAPON_ANIM = { boltpistol: PISTOL_ANIM, plasmapistol: PISTOL_ANIM, meltagun: { fire: 'flamer_fire', pad: 0 }, multimelta: { fire: 'heavy_fire', idle: 'heavy_idle', run: 'heavy_run', pad: 0 } };
 // boca do cano (markers do DoW; a multi-melta tem dois canos: usa o ponto médio) no referencial da família
-const MUZZLE_MARKERS = { stormbolter: ['marker_storm_bolter_muzzle_1', 'marker_storm_bolter_muzzle_2'], boltpistol: ['marker_marine_boltpistol_barrel'], meltagun: ['marker_melta_gun_muzzle'], multimelta: ['marker_melta_barrel_1', 'marker_melta_barrel_2'] };
+const MUZZLE_MARKERS = { stormbolter: ['marker_storm_bolter_muzzle_1', 'marker_storm_bolter_muzzle_2'], boltpistol: ['marker_marine_boltpistol_barrel'], plasmapistol: ['marker_plasma_pistol_barrel'], meltagun: ['marker_melta_gun_muzzle'], multimelta: ['marker_melta_barrel_1', 'marker_melta_barrel_2'] };
 
 // Materiais estilo PS1 mantendo a textura pintada (filtro Nearest) e a cor.
 function psxify(root, tint, painted = null) {
@@ -125,7 +129,72 @@ function psxify(root, tint, painted = null) {
 }
 
 // Clarão do cano: estrela amarelo-branca aditiva, pintada em canvas (visual PS1)
+let boltTex = null;   // textura LIGHTNING_BEAM do DoW (public/fx/lightning_beam.png), dos relâmpagos da espada de energia
+function getBoltTex() { return boltTex || (boltTex = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}fx/lightning_beam.png`)); }
 let flashTex = null;
+// Efeitos da power sword em coordenadas de MUNDO (o grupo-raiz ignora a matriz do marine): rastro do golpe e rajada de relâmpagos no acerto.
+// Acerto = unit_melee_powersword_lightning_hit_combo: 3 sprays de beams LIGHTNING_BEAM (~100/s, por ~0,26 s, direções esféricas, 0,2 s cada,
+// branco -> (95,110,175) -> preto) + anel de brilho (PLASMA_BIG_FLASH_2, 0,57 s, (220,225,255)).
+function makeWorldFx(parent) {
+  const wr = new THREE.Group(); wr.matrixAutoUpdate = false; wr.matrixWorldAutoUpdate = false; wr.renderOrder = 7; parent.add(wr);
+  const geo = new THREE.PlaneGeometry(1, 0.5), arcs = [], emit = [], rings = [], _q = new THREE.Quaternion(), _X = new THREE.Vector3(1, 0, 0), _d = new THREE.Vector3();
+  for (let i = 0; i < 56; i++) {
+    const mat = new THREE.MeshBasicMaterial({ map: getBoltTex(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0, side: THREE.DoubleSide, fog: false });
+    const g = new THREE.Group(), a = new THREE.Mesh(geo, mat), b = new THREE.Mesh(geo, mat); b.rotation.x = Math.PI / 2;
+    a.frustumCulled = b.frustumCulled = false; g.add(a, b); g.visible = false; wr.add(g); arcs.push({ g, mat, age: 1, life: 1 });
+  }
+  for (let i = 0; i < 4; i++) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: getFlashTex(), color: 0xdce1ff, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0, fog: false }));
+    sp.visible = false; sp.renderOrder = 8; wr.add(sp); rings.push({ sp, age: 1 });
+  }
+  // rastro: fita entre a base e a ponta da lâmina nos últimos ~0,3 s, aditiva, branco -> azul-acinzentado
+  const N = 24, TRAIL_LIFE = 0.32, samples = [], pos = new Float32Array(N * 6), col = new Float32Array(N * 6), idx = [];
+  for (let i = 0; i < N - 1; i++) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+  const tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); tg.setAttribute('color', new THREE.BufferAttribute(col, 3)); tg.setIndex(idx); tg.setDrawRange(0, 0);
+  const trail = new THREE.Mesh(tg, new THREE.MeshBasicMaterial({ vertexColors: true, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, side: THREE.DoubleSide, fog: false }));
+  trail.frustumCulled = false; trail.renderOrder = 6; wr.add(trail);
+  let wasOn = false;
+  const arcColor = (a, k, peak) => {   // curva Colour do DoW
+    const w = Math.max(0, 1 - k * 5), fade = Math.max(0, 1 - k) ** 1.4;
+    a.mat.color.setRGB(0.37 + 0.63 * w, 0.43 + 0.57 * w, 0.69 + 0.31 * w); a.mat.opacity = fade * peak * (0.7 + 0.3 * Math.random());
+  };
+  return {
+    burst(x, y, z) {
+      emit.push({ p: new THREE.Vector3(x, y, z), t: 0, acc: 0 });
+      const r = rings.find((q) => q.age >= 0.57); if (r) { r.age = 0; r.sp.position.set(x, y, z); r.sp.visible = true; }
+    },
+    step(dt, ends) {   // ends: [base, ponta] em mundo enquanto o golpe está ativo; null fora dele
+      for (const e of emit) {
+        e.t += dt; const rate = e.t < 0.084 ? 190 : Math.max(0, 190 * (1 - (e.t - 0.084) / 0.176)); e.acc += rate * dt;
+        while (e.acc >= 1) {
+          e.acc -= 1; const a = arcs.find((x) => x.age >= x.life); if (!a) break;
+          a.g.position.copy(e.p); _d.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize();
+          a.g.quaternion.copy(_q.setFromUnitVectors(_X, _d)); a.g.scale.setScalar(0.3 + Math.random() * 0.45); a.age = 0; a.life = 0.2 + Math.random() * 0.12; a.g.visible = true;
+        }
+      }
+      for (let i = emit.length - 1; i >= 0; i--) if (emit[i].t > 0.3) emit.splice(i, 1);
+      for (const a of arcs) { if (a.age >= a.life) { a.g.visible = false; continue; } a.age += dt; arcColor(a, Math.min(1, a.age / a.life), 0.95); }
+      for (const r of rings) {
+        if (r.age >= 0.57) { r.sp.visible = false; continue; }
+        r.age += dt; const k = r.age / 0.57; r.sp.scale.setScalar(0.25 + 0.9 * Math.sqrt(k)); r.sp.material.opacity = 0.5 * Math.max(0, 1 - k) ** 1.5;
+      }
+      if (ends && !wasOn) samples.length = 0;   // golpe novo: não liga ao rastro do anterior
+      wasOn = !!ends;
+      if (ends) { samples.push({ a: ends[0].clone(), b: ends[1].clone(), age: 0 }); if (samples.length > N) samples.shift(); }
+      for (const s of samples) s.age += dt;
+      while (samples.length && samples[0].age > TRAIL_LIFE) samples.shift();
+      if (samples.length < 2) { tg.setDrawRange(0, 0); return; }
+      samples.forEach((s, i) => {
+        const k = s.age / TRAIL_LIFE, f = Math.max(0, 1 - k) ** 1.5, w = Math.max(0, 1 - k * 2.5);
+        const r = (0.37 + 0.63 * w) * f, g = (0.43 + 0.57 * w) * f, b = (0.69 + 0.31 * w) * f;
+        pos.set([s.a.x, s.a.y, s.a.z, s.b.x, s.b.y, s.b.z], i * 6);
+        col.set([r * 0.15, g * 0.15, b * 0.15, r, g, b], i * 6);   // a base quase some, a ponta brilha
+      });
+      tg.attributes.position.needsUpdate = tg.attributes.color.needsUpdate = true; tg.setDrawRange(0, (samples.length - 1) * 6);
+    },
+  };
+}
+
 function getFlashTex() {
   if (flashTex) return flashTex;
   const c = document.createElement('canvas'); c.width = c.height = 64;
@@ -437,6 +506,7 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
   // Ponta do cano = extremo do bolter mais longe da mão direita; o clarão é filho do osso da mão.
   let flash = null;
   const handBoneR = model.getObjectByName('bip01_r_hand');
+  let chargeGlow = 0, glowWas = false;   // carga da pistola de plasma (0..1): bola de energia no cano
   let handBone = handBoneR;   // mão que segura a arma de fogo em uso (a esquerda só com a pistola espelhada do Caos)
   let gunMesh = null;
   model.traverse((o) => { if (o.isSkinnedMesh && /bolter/i.test(o.name)) gunMesh = o; });
@@ -457,37 +527,114 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
     handBone.add(flash);
   }
 
-  // --- Chainsword: malha rígida presa à mão esquerda; weapon 'chainsword' esconde o bolter e usa as poses de corpo a corpo ---
-  const sword = (key.startsWith('chaos_') ? chaosSwordGltf : swordGltf).scene.clone(true);   // marines do Caos usam a chaos_chain_sword
-  sword.traverse((o) => {
-    if (!o.isMesh) return;
-    const map = o.material.map; if (map) { map.magFilter = map.minFilter = THREE.NearestFilter; map.generateMipmaps = false; map.needsUpdate = true; }
-    o.material = psxMaterial({ color: o.material.color.clone(), map });
-    o.frustumCulled = false;
-  });
-  // O DoW segura a espada na mão esquerda; aqui ela vai na DIREITA e os clipes de melee são espelhados (bake_melee.py, MIRROR).
+  // --- Espada (chainsword | power sword): malha rígida presa à mão; weapon 'chainsword' esconde o bolter e usa as poses de corpo a corpo ---
+  // O DoW segura a espada na mão esquerda; aqui ela vai na DIREITA e os clipes de melee são espelhados (bake_melee.py / bake_psword.py, MIRROR).
   // A pose de repouso da espada (SWORD_REST, espaço do modelo) é a mesma em todos os rigs: os braços têm a mesma geometria, mas os EIXOS dos ossos da
   // mão diferem entre o rig leal e o do Caos, então não dá para montar "mão + offset": reflete-se a pose de repouso no plano YZ e escreve-se no referencial da mão direita.
   const rHand = model.getObjectByName('bip01_r_hand');
-  if (rHand) {
-    model.updateMatrixWorld(true);
-    // heróis do DoW (tools/dow/hero2glb.py): o repouso da mão difere do Chaos Marine, e SWORD_REST foi medida nele -> usa a mão de referência gravada no .glb
-    const ref = cache[key].scene.userData.handRef;
-    const relR = ref ? new THREE.Matrix4().fromArray(ref) : model.matrixWorld.clone().invert().multiply(rHand.matrixWorld);
-    sword.matrixAutoUpdate = false;
-    sword.matrix.copy(relR).invert().multiply(new THREE.Matrix4().makeScale(-1, 1, 1)).multiply(SWORD_REST);
-    rHand.add(sword);
-  }
-  // Kit espada + pistola: na postura de tiro a chainsword fica na mão ESQUERDA (onde o DoW a segura: SWORD_REST sem espelho); ao sacá-la (2 / V) ela passa para a direita e a pistola some.
+  // Kit espada + pistola: na postura de tiro a espada fica na mão ESQUERDA (onde o DoW a segura: SWORD_REST sem espelho); ao sacá-la (2 / V) ela passa para a direita e a pistola some.
   const lHand = model.getObjectByName('bip01_l_hand');
-  let swordL = null, handRestL = null;
-  if (lHand) {
-    model.updateMatrixWorld(true);
-    handRestL = model.matrixWorld.clone().invert().multiply(lHand.matrixWorld);   // repouso da mão esquerda (espaço do modelo, antes do espelho)
-    swordL = sword.clone(true); swordL.matrixAutoUpdate = false;
-    swordL.matrix.copy(model.matrixWorld.clone().invert().multiply(lHand.matrixWorld)).invert().multiply(SWORD_REST);
-    swordL.visible = false; lHand.add(swordL);
+  let sword = null, swordL = null, handRestL = null, meleeId = 'chainsword';
+  model.updateMatrixWorld(true);
+  if (lHand) handRestL = model.matrixWorld.clone().invert().multiply(lHand.matrixWorld);   // repouso da mão esquerda (espaço do modelo, antes do espelho)
+  // repouso medido UMA vez, antes da animação (a espada pode ser trocada depois, com o corpo já em pose)
+  // heróis do DoW (tools/dow/hero2glb.py): o repouso da mão difere do Chaos Marine, e SWORD_REST foi medida nele -> usa a mão de referência gravada no .glb
+  const handRef = cache[key].scene.userData.handRef;
+  const relR = rHand ? (handRef ? new THREE.Matrix4().fromArray(handRef) : model.matrixWorld.clone().invert().multiply(rHand.matrixWorld)) : null;
+  // Campo de energia da espada de energia: caixa aditiva azul em volta da lâmina (miolo claro + halo), que pulsa, e faíscas que saltam ao longo do fio.
+  // A lâmina é a parte mais longe da mão (a origem do referencial da espada) nos 68% finais do maior eixo da malha.
+  let energy = [], worldFx = null;
+  const _ev = new THREE.Vector3();
+  function addEnergy(root) {
+    root.updateMatrixWorld(true);
+    const pts = [], inv = root.matrixWorld.clone().invert();   // pontos no referencial da própria espada (a raiz está presa à mão, com espelho)
+    root.traverse((o) => { if (o.isMesh) { const p = o.geometry.attributes.position; for (let i = 0; i < p.count; i++) pts.push(new THREE.Vector3().fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld).applyMatrix4(inv)); } });
+    if (!pts.length) return null;
+    const box = new THREE.Box3().setFromPoints(pts), size = box.getSize(new THREE.Vector3());
+    const ax = size.x >= size.y && size.x >= size.z ? 'x' : size.y >= size.z ? 'y' : 'z', others = ['x', 'y', 'z'].filter((a) => a !== ax);
+    const sign = Math.abs(box.max[ax]) > Math.abs(box.min[ax]) ? 1 : -1, L = size[ax], tip = sign > 0 ? box.max[ax] : box.min[ax], start = tip - sign * L * 0.68;
+    const lo = Math.min(start, tip), hi = Math.max(start, tip), ext = { x: [1e9, -1e9], y: [1e9, -1e9], z: [1e9, -1e9] };
+    for (const p of pts) if (p[ax] >= lo && p[ax] <= hi) for (const a of others) { ext[a][0] = Math.min(ext[a][0], p[a]); ext[a][1] = Math.max(ext[a][1], p[a]); }
+    const len = hi - lo, ctr = new THREE.Vector3(); ctr[ax] = (lo + hi) / 2; for (const a of others) ctr[a] = (ext[a][0] + ext[a][1]) / 2;
+    // Relâmpagos do DoW (unit_melee_powersword_lightning_combo): zaps curtos de ~0,3 m com a textura LIGHTNING_BEAM, aditivos, que nascem em pontos da lâmina,
+    // duram ~0,5 s e passam de branco a azul-acinzentado (95,110,175) até apagar. Cada zap = dois planos em cruz, para aparecer de qualquer ângulo.
+    const arcs = [], arcGeo = new THREE.PlaneGeometry(1, 0.5), _q = new THREE.Quaternion(), _d = new THREE.Vector3(), _X = new THREE.Vector3(1, 0, 0);
+    for (let i = 0; i < 7; i++) {
+      const mat = new THREE.MeshBasicMaterial({ map: getBoltTex(), color: 0xffffff, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0, side: THREE.DoubleSide, fog: false });
+      const g = new THREE.Group(), a = new THREE.Mesh(arcGeo, mat), b = new THREE.Mesh(arcGeo, mat); b.rotation.x = Math.PI / 2;
+      a.frustumCulled = b.frustumCulled = false; g.add(a, b); g.visible = false; g.renderOrder = 7; root.add(g);
+      arcs.push({ g, mat, age: 1, life: 1 });
+    }
+    let nextArc = 0;
+    const spawnArc = (a) => {
+      _ev.copy(ctr); _ev[ax] = lo + Math.random() * len; for (const o of others) _ev[o] = ext[o][0] + Math.random() * (ext[o][1] - ext[o][0]);
+      a.g.position.copy(_ev);
+      _d.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5); _d[ax] += (Math.random() - 0.5) * 1.4; _d.normalize();   // direção do zap: aleatória, puxada para o eixo da lâmina
+      a.g.quaternion.copy(_q.setFromUnitVectors(_X, _d)); a.g.scale.setScalar(0.18 + Math.random() * 0.2);
+      a.age = 0; a.life = 0.25 + Math.random() * 0.3; a.g.visible = true;
+    };
+    const _A = new THREE.Vector3(), _B = new THREE.Vector3();
+    return {
+      ends() {   // base e ponta da lâmina em coordenadas de mundo (null se a espada está escondida)
+        for (let o = root; o; o = o.parent) if (o.visible === false) return null;
+        _A.copy(ctr); _A[ax] = start + sign * len * 0.12; _B.copy(ctr); _B[ax] = tip;
+        return [root.localToWorld(_A), root.localToWorld(_B)];
+      },
+      tick(t, boost = 0) {
+        if (t >= nextArc) { nextArc = t + (boost ? 0.025 : 0.07) + Math.random() * 0.05; const a = arcs.find((x) => x.age >= x.life); if (a) spawnArc(a); }
+        for (const a of arcs) {   // cor e brilho pela idade, como a curva Colour do DoW: branco -> (95,110,175) -> preto
+          if (a.age >= a.life) { a.g.visible = false; continue; }
+          a.age += 1 / 60; const k = a.age / a.life;
+          const w = Math.max(0, 1 - k * 5), fade = Math.max(0, 1 - k) ** 1.5;   // 0..20% da vida: sai do branco para o azul
+          a.mat.color.setRGB(0.37 + 0.63 * w, 0.43 + 0.57 * w, 0.69 + 0.31 * w); a.mat.opacity = fade * (0.6 + 0.4 * Math.random());
+        }
+      },
+    };
   }
+  // ponto aleatório em coordenadas de MUNDO ao longo da lâmina/dentes da espada visível (fumaça da chainsword); null se escondida
+  const bladeCache = new WeakMap(), _tp = new THREE.Vector3();
+  function teethPoint(out) {
+    for (const r of [sword, swordL]) {
+      if (!r) continue;
+      let vis = true; for (let o = r; o; o = o.parent) if (o.visible === false) { vis = false; break; }
+      if (!vis) continue;
+      let b = bladeCache.get(r);
+      if (!b) {
+        r.updateMatrixWorld(true); const inv = r.matrixWorld.clone().invert(), box = new THREE.Box3();
+        r.traverse((o) => { if (o.isMesh) { o.geometry.computeBoundingBox(); box.union(o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld.clone().premultiply(inv))); } });
+        const size = box.getSize(new THREE.Vector3()), ax = size.x >= size.y && size.x >= size.z ? 'x' : size.y >= size.z ? 'y' : 'z';
+        const sign = Math.abs(box.max[ax]) > Math.abs(box.min[ax]) ? 1 : -1, tip = sign > 0 ? box.max[ax] : box.min[ax];
+        b = { box, ax, from: tip - sign * size[ax] * 0.68, tip }; bladeCache.set(r, b);
+      }
+      _tp.set(0, 0, 0); for (const a of ['x', 'y', 'z']) _tp[a] = a === b.ax ? b.from + Math.random() * (b.tip - b.from) : b.box.min[a] + Math.random() * (b.box.max[a] - b.box.min[a]);
+      return out.copy(_tp).applyMatrix4(r.matrixWorld);
+    }
+    return null;
+  }
+  function buildSword(id) {
+    for (const o of [sword, swordL]) o?.parent?.remove(o);
+    sword = swordL = null; meleeId = id; energy = [];
+    sword = swordModels[id][key.startsWith('chaos_') ? 1 : 0].scene.clone(true);   // marines do Caos usam a espada própria
+    sword.traverse((o) => {
+      if (!o.isMesh) return;
+      const map = o.material.map; if (map) { map.magFilter = map.minFilter = THREE.NearestFilter; map.generateMipmaps = false; map.needsUpdate = true; }
+      o.material = psxMaterial({ color: o.material.color.clone(), map });
+      o.frustumCulled = false;
+    });
+    if (rHand) {
+      sword.matrixAutoUpdate = false;
+      sword.matrix.copy(relR).invert().multiply(new THREE.Matrix4().makeScale(-1, 1, 1)).multiply(SWORD_REST);
+      rHand.add(sword);
+    }
+    if (lHand) {
+      swordL = sword.clone(true); swordL.matrixAutoUpdate = false;
+      swordL.matrix.copy(handRestL).invert().multiply(SWORD_REST);
+      swordL.visible = false; lHand.add(swordL);
+    }
+    if (id === 'powersword' && !worldFx) worldFx = makeWorldFx(root);
+    if (id === 'powersword') for (const r of [sword, swordL]) { const e = r && addEnergy(r); if (e) energy.push(e); }
+  }
+  buildSword('chainsword');
   // --- Arma principal (loadout): 'bolter' = malha do próprio modelo; 'meltagun' | 'multimelta' = malha do DoW presa rigidamente à mão direita
   // (o bolter do .glb é pele 100% no osso 'bip01 r hand' no referencial de repouso: aqui a matriz é  repouso_da_mão^-1 * T,  T = ajuste do modelo em weapon_fit.json)
   const handRestInv = rHand ? model.matrixWorld.clone().invert().multiply(rHand.matrixWorld).invert() : null;   // medido em repouso, antes do espelho
@@ -495,7 +642,7 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
   let primPose = null, shootW = 0;   // ajuste por animação (idle/run/aim/fire) da arma principal: { c: calib com .poses, M0, pts (bocas, ref. da família), axisFam }
   let primAxis = null;   // eixo do cano da arma principal no espaço da mão (storm bolter): a mira alinha ELE ao crosshair, não a direção mão->boca (que cai ~12° abaixo do cano)
   let twin = null, twinFlash = null;   // arma de dois canos (storm bolter): bocas A/B no espaço da mão + um clarão em cada; o tiro que causa dano sai da A, a B é só visual
-  let primary = 'bolter', primaryMesh = null, primaryKey = null, backMesh = null, tank = null, hose = null, gripVec = null, barrelAxis = null, held = 'bolter', kit = false, swap = false, sideMesh = null, sideFlash = null, sideAxis = null, primFlash = null;   // barrelAxis: eixo do cano no espaço da mão (só a pistola; o bolter/melta usam mão->boca)
+  let primary = 'bolter', primaryMesh = null, primaryKey = null, backMesh = null, tank = null, hose = null, gripVec = null, barrelAxis = null, held = 'bolter', kit = false, swap = false, sideId = null, sideMesh = null, sideFlash = null, sideAxis = null, primFlash = null;   // barrelAxis: eixo do cano no espaço da mão (só a pistola; o bolter/melta usam mão->boca)
   model.traverse((o) => { if (o.isSkinnedMesh && /backpack/i.test(o.name)) backMesh = o; });   // mochila comum (só os modelos leais têm malha própria)
   const spineBone = model.getObjectByName('bip01_spine2');
   const spineRest = spineBone ? model.matrixWorld.clone().invert().multiply(spineBone.matrixWorld) : null;   // repouso do osso (espaço do modelo, antes do espelho)
@@ -559,7 +706,7 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
   }
   // clipes em uso (mudam com a arma principal): tiro, parado e correndo. O tiro é encaixado no intervalo entre disparos da arma (0,9 x o intervalo).
   function useWeaponAnim(id) {
-    const an = WEAPON_ANIM[id], w = WEAPONS[id], mir = id === 'boltpistol' && swap, cl = (n) => n && (mir ? mirrorClip(n) : clips[n]), f = an?.fire && cl(an.fire);   // Caos: pistola na mão esquerda -> clipes espelhados
+    const an = WEAPON_ANIM[id], w = WEAPONS[id], mir = PISTOLS.includes(id) && swap, cl = (n) => n && (mir ? mirrorClip(n) : clips[n]), f = an?.fire && cl(an.fire);   // Caos: pistola na mão esquerda -> clipes espelhados
     FIRE = f || clips.fire; FIRE_RATE = f ? Math.min(6, Math.max(0.8, (f.duration * w.rate) / 0.9)) : 3.2;
     IDLE_A = (an?.idle && cl(an.idle)) || IDLE_B; RUN_A = (an?.run && cl(an.run)) || RUN_B; padK = an?.pad ?? 1;
   }
@@ -593,26 +740,37 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
     applyHeld();
     return primary === id;
   }
-  // Pistola bolter (aba Secondary, kit 'swordpistol'): malha própria na mão direita, mesma matemática de encaixe da principal. Chame DEPOIS de loadWeaponAssets().
-  function setSidearm(on) {
+  // Pistola (aba Sidearm: 'boltpistol' | 'plasmapistol'; falsy/'none' = sem pistola): malha própria na mão direita, mesma matemática de encaixe da principal. Chame DEPOIS de loadWeaponAssets().
+  function setSidearm(id) {
     if (sideMesh) { sideMesh.parent?.remove(sideMesh); sideMesh = null; }
-    sideFlash = sideAxis = null; kit = false; swap = false;
-    const fit = weaponAssets?.fit[key], k = fit && `${fit.family}_boltpistol`;
-    if (on && rHand && handRestInv && fit && weaponAssets.gltf[k]) {
+    sideFlash = sideAxis = null; kit = false; swap = false; sideId = PISTOLS.includes(id) ? id : null;
+    const fit = weaponAssets?.fit[key], k = fit && sideId && `${fit.family}_${sideId}`;
+    if (sideId && rHand && handRestInv && fit && weaponAssets.gltf[k]) {
       const T = new THREE.Matrix4().set(...fit.m), c = weaponAssets.calib[k] || null;
       let M = calibMatrix(c).multiply(handRestInv.clone().multiply(T));
       swap = key.startsWith('chaos_') && !!lHand && !!handRestL;
       // Caos: pistola na mão ESQUERDA = reflexo (plano X=0) da pose da mão direita: M_L = repouso_E^-1 * S * repouso_D * M_D (com clipes espelhados o osso esquerdo faz o reflexo do direito, e a arma o acompanha)
       if (swap) M = handRestL.clone().invert().multiply(new THREE.Matrix4().makeScale(-1, 1, 1)).multiply(handRestInv.clone().invert()).multiply(M);
       const g = weaponAssets.gltf[k].clone(true); psxPart(g); g.matrixAutoUpdate = false; g.matrix.copy(M); (swap ? lHand : rHand).add(g); sideMesh = g; kit = true;
-      const inf = weaponAssets.info[k], mk = inf.markers.marker_marine_boltpistol_barrel;
+      const inf = weaponAssets.info[k], mk = inf.markers[MUZZLE_MARKERS[sideId][0]];
       if (mk) sideFlash = new THREE.Vector3(...mk).applyMatrix4(M);
       if (inf.axis) sideAxis = new THREE.Vector3(...inf.axis).transformDirection(M);
     }
     if (!kit && held === 'pistol') { held = 'bolter'; gun = 'bolter'; }
-    if (IDLE_MD && RUN_MD) { IDLE_M = kit && !swap ? IDLE_MD : IDLE_MM; RUN_M = kit && !swap ? RUN_MD : RUN_MM; }   // Caos (swap): melee já espelhado (espada na direita)
+    meleeStance();
     applyHeld();
     return kit;
+  }
+  // postura parada/correndo do corpo a corpo: chainsword = melee_idle_1 do marine; espada de energia = power_sword_idle_1 do Force Commander (a corrida é a mesma).
+  // Com pistola (kit) vale a versão ORIGINAL do DoW (espada na esquerda, 'dow:'); Caos (swap) já tem o melee espelhado (espada na direita)
+  function meleeStance() {
+    const ps = meleeId === 'powersword', dow = kit && !swap;
+    IDLE_M = (dow ? meleeClips[ps ? 'dow:ps:power_sword_idle_1' : 'dow:marine:melee_idle_1'] : meleeClips[ps ? 'ps:power_sword_idle_1' : 'marine:melee_idle_1']) || IDLE_M;
+    RUN_M = (dow ? meleeClips['dow:marine:melee_run'] : meleeClips['marine:melee_run']) || RUN_M;
+  }
+  function setMelee(id) {   // 'chainsword' | 'powersword'
+    if (!swordModels?.[id] || id === meleeId) return;
+    buildSword(id); meleeStance(); syncWeaponMeshes();
   }
   // arma de fogo em mãos ('bolter' = a principal | 'pistol'): boca do cano, eixo do cano, clipes de animação e malhas
   // Troca bolter <-> pistola: a malha troca no meio da transição (SWAP_MESH) e a pose antiga (parado/correndo) se dissolve na nova em SWAP_BLEND s. instant = sem transição.
@@ -623,8 +781,9 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
     const hb = pis && swap && lHand ? lHand : handBoneR;   // mão da arma de fogo; o clarão vai junto
     if (flash && hb !== handBone) { handBone = hb; hb.add(flash); }
     if (flash) flash.position.copy(pis && sideFlash ? sideFlash : (primFlash || flashHome));
+    if (flash) flash.userData.big.material.color.setHex(pis && sideId === 'plasmapistol' ? 0x7fd8ff : 0xffffff);   // clarão azul na pistola de plasma
     barrelAxis = pis ? sideAxis : primAxis;
-    useWeaponAnim(pis ? 'boltpistol' : primary);
+    useWeaponAnim(pis ? sideId : primary);
     syncWeaponMeshes();
   }
   // cabo: a cada quadro refaz os vértices (espaço local do root, que não é espelhado). p = wh*Ah(v) + wb*Ab(v) + wm*(média + folga que pende); Ah/Ab = matrizes da arma/tanque.
@@ -704,8 +863,7 @@ export function createMarine(key, tint = null, loadout = null, weapon = 'bolter'
   let FIRE = clips.fire, IDLE_A = IDLE_B, RUN_A = RUN_B, padK = 1;   // clips em uso: ver useWeaponAnim
   // com a Chainsword: postura e corrida de corpo a corpo do DoW (melee_idle_1 / melee_run)
   // Kit espada + pistola: melee ORIGINAL do DoW, sem espelho (espada na mão esquerda, pistola na direita): clipes 'dow:marine:*' (bake_melee.py)
-const IDLE_MM = meleeClips['marine:melee_idle_1'], RUN_MM = meleeClips['marine:melee_run'], IDLE_MD = meleeClips['dow:marine:melee_idle_1'], RUN_MD = meleeClips['dow:marine:melee_run'];
-let IDLE_M = IDLE_MM, RUN_M = RUN_MM;
+let IDLE_M = meleeClips['marine:melee_idle_1'], RUN_M = meleeClips['marine:melee_run'];   // ver meleeStance()
   const MELEE_IN = 0.12, MELEE_OUT = 0.2; // s: entrada e saída do golpe por cima da postura/corrida
   let FIRE_RATE = 3.2; // velocidade da animação de disparo: 1 = original do DoW (1,75 tiros/s); 3.2 = ~5,6 tiros/s
   const RUN_REF = 4.2; // velocidade (m/s) em que o ciclo toca em tempo real; maior = passada mais longa (1 ciclo = 2 passos = RUN_REF * 0,63 s de chão)
@@ -790,6 +948,12 @@ let IDLE_M = IDLE_MM, RUN_M = RUN_MM;
     }
   }
   function update(dt, st) {
+    if (energy.length) { const te = performance.now() / 1000; for (const e of energy) e.tick(te, s.melee ? 1 : 0); }   // golpeando: mais relâmpagos
+    if (worldFx) {
+      let ends = null;
+      if (s.melee && energy.length) { const ph = s.melee.t / s.melee.clip.duration; if (ph > 0.08 && ph < 0.8) for (const e of energy) { const x = e.ends(); if (x) { ends = x; break; } } }   // rastro só no meio do golpe
+      worldFx.step(dt, ends);
+    }
     if (s.die) { updateDead(dt, st); cloakStep(dt, st.groundY, true); hoseStep(); return; }
     const target = gun === 'chainsword' ? 1 : 0;
     if (swapT > 0) { swapT -= dt; if (swapT <= 0) { shown = held === 'pistol' && kit ? 'pistol' : 'bolter'; syncWeaponMeshes(); } }
@@ -853,6 +1017,10 @@ let IDLE_M = IDLE_MM, RUN_M = RUN_MM;
     if (s.flashT > 0) s.flashT -= dt;
     const twinOn = !!(twin && twinFlash && !(held === 'pistol' && kit));   // storm bolter em mãos: um clarão por cano em vez do clarão central
     if (flash) flash.visible = s.flashT > 0 && !twinOn && WEAPONS[held === 'pistol' && kit ? 'boltpistol' : primary].kind === 'projectile';
+    if (flash && chargeGlow > 0.02 && held === 'pistol' && kit) {   // pistola de plasma carregando: bola de energia na boca do cano, cresce com a carga
+      const k = 0.12 + chargeGlow * 0.75 + 0.05 * Math.sin(performance.now() * 0.045); flash.visible = true; glowWas = true;
+      flash.userData.big.scale.setScalar(k); flash.userData.small.scale.setScalar(k * 0.55);
+    } else if (glowWas) { glowWas = false; flash.userData.small.scale.setScalar(0.45); }
     if (twinFlash) for (const g of twinFlash) { g.visible = twinOn && s.flashT > 0; if (g.visible && s.flashT > 0.05) g.userData.big.material.rotation = Math.random() * 6.28; }   // meltagun/multi-melta têm o próprio efeito (src/weapon_fx.js)
 
     // --- mira: mede o erro entre o cano e o crosshair (pose do quadro anterior) e integra a correção ---
@@ -984,6 +1152,8 @@ let IDLE_M = IDLE_MM, RUN_M = RUN_MM;
   setWeapon(weapon, true);
   return {
     root, shadow, update,
+    teethPoint,
+    swordHit(x, y, z) { worldFx?.burst(x, y, z); },   // power sword: rajada de relâmpagos no acerto (mundo)
     // setLoadout(lo) { applyLoadout(model, lo); },   // customizador desativado
     // posição X/Z do quadril na cena (onde o corpo realmente aparece; a animação/espelho pode deslocá-lo da posição lógica)
     hipsXZ(out) { const e = hips ? hips.bone.matrixWorld.elements : null; return e ? out.set(e[12], e[14]) : null; },
@@ -996,11 +1166,12 @@ let IDLE_M = IDLE_MM, RUN_M = RUN_MM;
       return out;
     },
     get dead() { return !!s.die; },
-    // Chainsword: setWeapon('chainsword'|'bolter'); melee('marine:melee_1', rate) toca um golpe (ver MELEE_CLIPS); meleeing = golpe em andamento
+    // Espada: setWeapon('chainsword'|'bolter') (a espada é a do setMelee); melee('marine:melee_1', rate) toca um golpe (ver MELEE_CLIPS); meleeing = golpe em andamento
     setWeapon: (w, fast = false) => setWeapon(w, false, fast),
     get weapon() { return gun; },
     // arma principal: setPrimary('bolter'|'meltagun'|'multimelta') (as duas últimas exigem loadWeaponAssets()); devolve false se não houver malha para este modelo
-    setPrimary, setSidearm, get held() { return held; }, get kit() { return kit; }, get primary() { return primary; }, get primaryKey() { return primaryKey; }, get gripPoint() { return gripVec; },   // primaryKey: <família>_<arma> (chave de weapon_calib.json)
+    setPrimary, setSidearm, setMelee, get melee() { return meleeId; }, get sidearm() { return sideId; }, get held() { return held; }, get kit() { return kit; }, get primary() { return primary; }, get primaryKey() { return primaryKey; }, get gripPoint() { return gripVec; },   // primaryKey: <família>_<arma> (chave de weapon_calib.json)
+    setCharge(f) { chargeGlow = f; },   // 0 = sem carga
     muzzleWorld(out) { return flash ? flash.getWorldPosition(out) : out.set(0, 0, 0); },   // boca do cano da arma atual (cena)
     barrelDir(out) { return flash && handBone ? flash.getWorldPosition(out).sub(handBone.getWorldPosition(_v)).normalize() : out.set(0, 0, 1); },
     melee(clipKey = 'marine:melee_1', rate = 1.4) {

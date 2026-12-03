@@ -1,13 +1,13 @@
 // Lógica da sala/lobby, sem rede nem DOM: roda no navegador do host (jogador que cria a sala) e também no servidor Node dedicado.
 // Cada participante entra por uma "conexão" { send(obj) }; `room.connect(conn)` devolve { message(m), close() } para alimentar com o que chega.
-// Cliente -> sala: join{name,chapter,weapon} | set{chapter?,weapon?,ready?} | start (só o host) | join_match | leave_match | st{...estado} | hit{v,d,h,b?} | bl{b,o,d}
-// Migração de host (src/net.js): o novo host chama room.restore(...) e cada jogador volta com rejoin{id,name,chapter,paint,weapon,side,ready,inMatch,alive} (mesmo id).
+// Cliente -> sala: join{name,chapter,weapon,sidearm,melee} | set{chapter?,weapon?,ready?} | start (só o host) | join_match | leave_match | st{...estado} | hit{v,d,h,b?} | bl{b,o,d}
+// Migração de host (src/net.js): o novo host chama room.restore(...) e cada jogador volta com rejoin{id,name,chapter,paint,weapon,sidearm,melee,ready,inMatch,alive} (mesmo id).
 // Sala -> cliente: welcome{id} | lobby{phase,host,players[]} | start | st{id,...} | gone{id} | bl{id,w,o,d} | err{msg}
 // Armas (src/weapons.js): a sala guarda a arma de cada jogador (escolhida no join/set, não muda durante a partida) e valida cada acerto por ELA, nunca pelo que o cliente diz:
 // dano máximo, alcance e cadência (+ calor nas armas de cone). `bl` = um estrondo de meltagun/multi-melta (b = nº do tiro, o = boca do cano, d = direção), repassado aos outros jogadores.
 import { CHAPTERS } from './chapters.js';
 import { sanitizeScheme } from './paint_wire.js';
-import { WEAPONS, PRIMARY_IDS, SECONDARIES, HeatState, damageAt, hitDamage } from './weapons.js';
+import { WEAPONS, PRIMARY_IDS, SIDEARMS, MELEES, HeatState, plasmaShot, damageAt, hitDamage } from './weapons.js';
 const HP = 100, RESPAWN_MS = 4000, REGEN_DELAY = 4000, REGEN = 12, ASSIST_MS = 10000;   // mesmos números do Battle (regenera 12/s após 4 s sem dano)
 // rede: estados de movimento vão em lotes; quem está além de NEAR_DIST (m) recebe só 1 em cada LOD_EVERY atualizações
 const STATE_FLUSH_MS = 40, NEAR_DIST = 45, LOD_EVERY = 4;
@@ -15,12 +15,13 @@ const teamOf = (chapter) => (CHAPTERS[chapter]?.side === 'chaos' ? 'chaos' : 'lo
 const cleanName = (s) => String(s || '').replace(/[^A-Za-z0-9_.\-]/g, '').slice(0, 16);
 const cleanKey = (s) => String(s || '').replace(/[^a-z_]/g, '').slice(0, 24);
 const cleanWeapon = (s) => (PRIMARY_IDS.includes(s) ? s : 'bolter');
-const cleanSide = (s) => (SECONDARIES[s] ? s : 'chainsword');   // secundária: 'chainsword' ou 'swordpistol' (kit com a pistola bolter)
+const cleanSidearm = (s) => (SIDEARMS[s] ? s : 'none');   // pistola: 'none' | 'boltpistol' | 'plasmapistol'
+const cleanMelee = (s) => (MELEES[s] ? s : 'chainsword');   // espada: 'chainsword' | 'powersword'
 const RANGE_SLACK = 4;   // m de folga no alcance (latência + interpolação dos jogadores)
 const BLAST_GAP = 0.7;   // fração do intervalo entre tiros que a sala exige entre dois estrondos (folga contra jitter de rede)
 const LOCK_SLACK = 0.3;  // s a menos de travamento no calor da sala (jitter: o cliente destrava um pouco antes do que a sala vê)
 const vec3 = (a, lim = 400) => (Array.isArray(a) && a.length === 3 && a.every((x) => Number.isFinite(+x) && Math.abs(+x) < lim) ? a.map((x) => Math.round(+x * 1000) / 1000) : null);
-const pub = (p) => ({ id: p.id, name: p.name, chapter: p.chapter, ready: p.ready, inMatch: p.inMatch, paint: p.paint || null, weapon: p.weapon, side: p.side });
+const pub = (p) => ({ id: p.id, name: p.name, chapter: p.chapter, ready: p.ready, inMatch: p.inMatch, paint: p.paint || null, weapon: p.weapon, sidearm: p.sidearm, melee: p.melee });
 
 export class Room {
   constructor({ max = 32, goal = 50 } = {}) {
@@ -37,9 +38,10 @@ export class Room {
     for (const p of this.players.values()) { p.alive = true; p.hp = HP; p.lastHit = p.hpAt = 0; p.hits.clear(); this.setWeapon(p, p.weapon); }
   }
   // arma do jogador (no join / set no lobby): zera o estado de cadência e calor
-  setWeapon(p, id, side = p.side) {
-    p.weapon = cleanWeapon(id); p.side = cleanSide(side); const w = WEAPONS[p.weapon];
+  setWeapon(p, id, sidearm = p.sidearm, melee = p.melee) {
+    p.weapon = cleanWeapon(id); p.sidearm = cleanSidearm(sidearm); p.melee = cleanMelee(melee); const w = WEAPONS[p.weapon];
     p.heat = w.heat ? new HeatState({ heat: { ...w.heat, lock: Math.max(0, w.heat.lock - LOCK_SLACK) } }) : null;
+    const pw = WEAPONS.plasmapistol; p.sheat = p.sidearm === 'plasmapistol' ? new HeatState({ heat: { ...pw.heat, lock: Math.max(0, pw.heat.lock - LOCK_SLACK) } }) : null; p.sheatT = 0; p.chargedAt = 0;   // calor da pistola de plasma e quando saiu o último tiro carregado
     p.heatT = 0; p.lastBlast = 0; p.blastId = -1; p.blastOk = false; p.blastVictims = new Set(); p.tokens = undefined; p.tokT = 0;
   }
   // arma de cone: este tiro `b` é válido? (uma vez por tiro; vale para o `bl` e para cada `hit` do mesmo tiro) Exige intervalo mínimo e calor livre.
@@ -71,9 +73,19 @@ export class Room {
     if (this.phase !== 'play' || !shooter.inMatch || !shooter.alive) return;
     const v = this.players.get(m.v);
     if (!v || !v.inMatch || !v.alive || v.team === shooter.team) return;
-    // o tiro de pistola (kit espada + pistola, flag `w` do cliente) vale pelas fichas da pistola; qualquer outro, pela primária registrada
-    const w = (m.w === 'boltpistol' && shooter.side === 'swordpistol' ? WEAPONS.boltpistol : WEAPONS[shooter.weapon]) || WEAPONS.bolter, now = Date.now();
+    // a flag `w` do cliente escolhe entre as ARMAS REGISTRADAS do atirador: 'melee' = golpe da espada dele (ficha de MELEES), o id da pistola dele = ficha da pistola; qualquer outro, a primária
+    const M = MELEES[shooter.melee];
+    let w = (m.w === 'melee' && M ? { kind: 'melee', dmg: M.dmg, head: 1, rate: M.rate * 1.5, range: M.range, maxRange: M.range } : m.w && m.w === shooter.sidearm && shooter.sidearm !== 'none' ? WEAPONS[shooter.sidearm] : WEAPONS[shooter.weapon]) || WEAPONS.bolter, now = Date.now();
     if (now < (v.protUntil || 0)) return;   // proteção de spawn
+    if (w === WEAPONS.plasmapistol && shooter.sheat) {   // pistola de plasma: sem pente, o calor limita; `c` = carga do tiro (0 rápido, 1 carregado, 2 sobrecarga: só logo após um carregado)
+      const ch = w.charge, hs = shooter.sheat; let tier = Math.max(0, Math.min(2, m.c | 0));
+      if (tier === 2 && !(shooter.chargedAt && now - shooter.chargedAt <= (ch.window + 1) * 1000)) tier = 1;
+      hs.update(shooter.sheatT ? Math.min(10, (now - shooter.sheatT) / 1000) : 0); shooter.sheatT = now;
+      if (!hs.canFire) return;
+      if (tier >= 1) shooter.chargedAt = tier === 2 ? 0 : now;
+      const ps = plasmaShot(w, tier, 1); hs.shot(tier === 0 ? 1 : tier === 1 ? 2 : ch.overHeat, tier === 0 ? undefined : ch.coolDelay);   // carga parcial varia no cliente (calor 1..3): a sala cobra 2 por tiro carregado
+      w = ps;
+    }
     // cadência / calor da arma registrada do atirador (nunca a que o cliente alega)
     if (w.kind === 'cone') { if (!this.acceptBlast(shooter, m.b | 0, now) || shooter.blastVictims.has(v.id)) return; shooter.blastVictims.add(v.id); }   // cada vítima 1x por estrondo
     else if (!this.takeToken(shooter, w, now)) return;
@@ -168,7 +180,7 @@ export class Room {
           const id = m.id | 0, name = cleanName(m.name);
           if (!room.rejoinMax || id < 1 || id >= room.rejoinMax || room.players.has(id) || name.length < 3 || [...room.players.values()].some((p) => p.name.toLowerCase() === name.toLowerCase())) return conn.send({ t: 'err', msg: 'Could not rejoin the room' });
           me = { id, conn, name, chapter: cleanKey(m.chapter) || 'ultramarines', paint: sanitizeScheme(m.paint), ready: m.ready === true, inMatch: room.phase === 'play' && m.inMatch === true, team: 'loyal', hp: HP, alive: true, lastHit: 0, hpAt: 0, hits: new Map(), protUntil: Date.now() + 3000 };
-          me.team = teamOf(me.chapter); room.setWeapon(me, m.weapon, m.side);
+          me.team = teamOf(me.chapter); room.setWeapon(me, m.weapon, m.sidearm, m.melee);
           room.players.set(id, me);
           conn.send({ t: 'welcome', id });
           if (room.phase === 'play') {
@@ -188,7 +200,7 @@ export class Room {
           if (room.players.size >= room.max) return conn.send({ t: 'err', msg: 'Room is full' });
           if ([...room.players.values()].some((p) => p.name.toLowerCase() === name.toLowerCase())) return conn.send({ t: 'err', msg: 'Name already in use' });
           me = { id: room.nextId++, conn, name, chapter: cleanKey(m.chapter) || 'ultramarines', paint: sanitizeScheme(m.paint), ready: false, inMatch: false, team: 'loyal', hp: HP, alive: true, lastHit: 0, hpAt: 0, hits: new Map() };
-          me.team = teamOf(me.chapter); room.setWeapon(me, m.weapon, m.side);
+          me.team = teamOf(me.chapter); room.setWeapon(me, m.weapon, m.sidearm, m.melee);
           room.players.set(me.id, me);
           conn.send({ t: 'welcome', id: me.id });
           room.broadcastLobby();
@@ -197,7 +209,7 @@ export class Room {
         }
         if (m.t === 'set') {
           if (typeof m.chapter === 'string' && !me.inMatch) { me.chapter = cleanKey(m.chapter) || me.chapter; me.team = teamOf(me.chapter); me.paint = sanitizeScheme(m.paint); }
-          if (typeof m.weapon === 'string' && !me.inMatch) room.setWeapon(me, m.weapon, m.side);   // a arma só muda fora da partida
+          if (typeof m.weapon === 'string' && !me.inMatch) room.setWeapon(me, m.weapon, m.sidearm, m.melee);   // a arma só muda fora da partida
           if (typeof m.ready === 'boolean') me.ready = m.ready;
           if (m.ready === true && room.phase === 'lobby') { room.broadcastLobby(); return room.checkAllReady(); }
           room.broadcastLobby();

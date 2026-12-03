@@ -11,7 +11,7 @@
   * { box-sizing:border-box; }
   html,body { margin:0; height:100%; background:#000; overflow:hidden; color:#d8cfc0;
     font-family: Georgia, "Times New Roman", serif; user-select:none; }
-  canvas { position:fixed; inset:0; width:100%; height:100%; display:block; }
+  canvas { position:fixed; inset:0; width:100%; height:100%; display:block; image-rendering:pixelated; }
   .vignette { position:fixed; inset:0; pointer-events:none;
     background: radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,.65) 100%); }
   .scan { position:fixed; inset:0; pointer-events:none; opacity:.12;
@@ -27,7 +27,7 @@
   .sub { letter-spacing:.25em; text-transform:uppercase; font-size:12px; opacity:.75; margin-bottom:22px; text-align:center; }
 .logo { display:block; margin:0 auto; pointer-events:none; user-select:none; }
   #menu .logo { width:min(220px,30vw); margin-top:2vh; }
-  #selTop { margin-top:1vh !important; }
+  #selTop { margin-top:4vh !important; }
   #menu { justify-content:flex-start; padding:0; pointer-events:none;
     background:linear-gradient(rgba(0,0,0,.6), transparent 30%, transparent 72%, rgba(0,0,0,.7)); }
   #menu button, #menu .keys { pointer-events:auto; }
@@ -41,6 +41,18 @@
   #menu .corner { position:absolute; top:3vh; right:2vw; padding:10px 22px; font-size:12px; background:#1a1410;
     color:var(--gold); border:1px solid #6b5420; box-shadow:0 0 0 2px #000; }
   #menu .corner:hover { background:#2a2016; }
+  /* visão geral: só o título; em foco (clicou num marine): descrição à direita, botões de voltar e entrar */
+  #menu #selName, #menu #selMotto, #menu #selDesc, #menu #backBtn, #menu #start { display:none; }
+  #menu.focus #selName, #menu.focus #selMotto, #menu.focus #selDesc { display:block; }
+  #menu.focus #facBtn { display:none; }
+  #menu.focus #backBtn { display:block; } #menu.focus #start { display:block; }
+  #menu.focus #selTop { position:absolute; right:6vw; top:50%; transform:translateY(-50%); margin:0 !important; text-align:left; width:min(440px,38vw); max-width:none;
+    padding:0; }
+  #menu.focus { background:linear-gradient(90deg, transparent 38%, rgba(0,0,0,.55) 68%, rgba(0,0,0,.8)), linear-gradient(rgba(0,0,0,.5), transparent 25%, transparent 75%, rgba(0,0,0,.6)); }
+  #menu.focus #selTop .pre { display:none; }
+  #menu.focus #selName { font-size:clamp(26px,3.4vw,46px); letter-spacing:.14em; line-height:1.1; }
+  #menu.focus #selMotto { font-size:17px; margin:10px 0 14px; color:#d9c58a; }
+  #menu.focus #selDesc { font-size:15px; line-height:1.6; min-height:0; }
   #menu .corner.br { top:auto; bottom:5vh; background:var(--gold); color:#0a0708; border-color:#5a4710; font-size:14px; padding:12px 26px; }
   #menu .corner.br:hover { background:#e0bb3a; }
   #menu .keys { position:absolute; bottom:2vh; left:0; right:0; margin:0; pointer-events:none; }
@@ -245,15 +257,15 @@
 <div class="vignette"></div><div class="scan"></div>
 
 <div id="menu" class="overlay">
-  <img class="logo" src="images/imagem_fundo_branco.png" alt="Warhammer 40,000: Battlegrounds">
   <div id="selTop">
-    <div class="pre">Choose your Space Marine</div>
-    <div id="facTitle" class="fac">Space Marines · Imperium</div>
+    <div class="pre" id="selPre">Choose your Space Marine</div>
+    <div id="facTitle" class="fac" hidden>Space Marines · Imperium</div>
     <div id="selName">—</div>
     <div id="selMotto"></div>
     <div id="selDesc"></div>
   </div>
   <button id="facBtn" class="corner">Chaos Legions</button>
+  <button id="backBtn" class="corner">← All chapters</button>
   <button id="start" class="corner br">Enter battle</button>
   <button id="nameBtn" class="corner bl">—</button>
   <button id="mpBtn" class="corner tl">Multiplayer</button>
