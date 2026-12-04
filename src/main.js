@@ -783,6 +783,8 @@ $('lbCopy').addEventListener('click', async () => { try { await navigator.clipbo
 $('lbReady').addEventListener('click', () => { const me = net.me(); if (me) net.send({ t: 'set', ready: !me.ready }); });
 $('lbStart').addEventListener('click', () => net.send({ t: net.lobby.phase === 'play' ? 'join_match' : 'start' }));
 $('lbClose').addEventListener('click', () => { net.close(); remotes.clear(); mp = false; lobbyShow(false); lobbyRender(); });
+// fechar/recarregar a aba: destrói o Peer na hora; senão o broker segue achando que a sala existe e ninguém consegue entrar nem recriá-la
+addEventListener('pagehide', () => { try { net.close(); } catch { /* saindo */ } });
 
 setMode(gameMode);   // texto do botão de modo e visibilidade do botão de multiplayer
 

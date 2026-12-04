@@ -157,9 +157,13 @@ export class Net {
     for (let i = 0; i < 4; i++) {
       try { await this.join(code, name, chapter); return; }
       catch (e) {
-        if (e.message !== 'Room not found') throw e;
+        if (e.message !== 'Room not found' && !/timeout/.test(e.message)) throw e;   // timeout: o broker ainda guarda o id de um host que fechou a aba
         try { await this.host(name, chapter, code); return; }
-        catch (e2) { if (e2.message !== 'Room taken') throw e2; last = e2; }   // alguém criou ao mesmo tempo: tenta entrar de novo
+        catch (e2) {
+          if (e2.message !== 'Room taken') throw e2;
+          last = /timeout/.test(e.message) ? new Error('The room is still closing — try again in a few seconds') : e2;   // alguém criou ao mesmo tempo (ou o id antigo ainda não liberou)
+          if (/timeout/.test(e.message)) throw last;
+        }
       }
     }
     throw last || new Error('Could not find a room');
