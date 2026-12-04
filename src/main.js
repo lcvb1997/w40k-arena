@@ -132,6 +132,7 @@ function onMuzzle(origin, barrelDir, origin2 = null) {
   if (origin2) projectiles.fire(origin2, _aim, camera.getWorldDirection(new THREE.Vector3()), player.pos.clone().setY(player.pos.y + 1.45), battle.playerTeam || 'player', 'player', battle.playerUnit, true, WEAPONS[gunId()]);   // 2º cano (storm bolter): só visual, não causa dano
 }
 // meltagun / multi-melta: estrondo em cone a partir da boca do cano, na direção do crosshair (dano em todos os inimigos dentro do cone, ver Projectiles.coneBlast)
+const AIM_IK_MIN = 8, _aimIK = new THREE.Vector3(), _camPos = new THREE.Vector3(), _camDir = new THREE.Vector3();
 const _bd = new THREE.Vector3(), _mz = new THREE.Vector3();
 function coneBlast(origin) {
   _bd.copy(_aim).sub(origin);
@@ -835,7 +836,13 @@ function frame() {
   if (marine) {
   marine.root.position.copy(player.pos);
   marine.root.rotation.y = player.facing;
-  if (state === 'play') projectiles.aimPoint(camera, _aim); // ponto que o crosshair está mirando
+  if (state === 'play') {
+    projectiles.aimPoint(camera, _aim); // ponto que o crosshair está mirando
+    // a pose do boneco mira um ponto de no mínimo 8 m ao longo do raio da câmera: rente a uma parede/inimigo o ponto real fica quase em cima do cano
+    // e a direção cano->ponto girava a cada quadro (glitch mirando para todo lado). O tiro continua indo ao ponto real (onMuzzle).
+    camera.getWorldPosition(_camPos); camera.getWorldDirection(_camDir);
+    _aimIK.copy(_camPos).addScaledVector(_camDir, Math.max(_camPos.distanceTo(_aim), AIM_IK_MIN));
+  }
   moveRel = player.speed > 0.1 ? Math.atan2(Math.sin(Math.atan2(player.vel.x, player.vel.z) - player.facing), Math.cos(Math.atan2(player.vel.x, player.vel.z) - player.facing)) : 0;
   marine.update(dt, {
     speed: state === 'play' ? player.speed : 0,
@@ -846,7 +853,7 @@ function frame() {
     onShot,
     onStep: state === 'play' ? playStep : null,
     onMuzzle,
-    aimPoint: state === 'play' ? _aim : null,
+    aimPoint: state === 'play' ? _aimIK : null,
     ads: cam.zoomWant > 0,
     reload: reloadT > 0 ? 1 - reloadT / reloadTime() : -1,   // progresso da animação de recarga (0..1)
   });
