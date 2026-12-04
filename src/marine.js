@@ -1036,7 +1036,7 @@ let IDLE_M = meleeClips['marine:melee_idle_1'], RUN_M = meleeClips['marine:melee
       if (barrelAxis) { model.worldToLocal(_cd); _cd.sub(_hd); } else _cd.copy(_mz).sub(_hd);
       _cd.normalize();
       _ds.copy(_tg).sub(_mz);
-      if (_ds.length() > 2) {
+      if (_ds.length() > 0.3) {   // (era 2 m: de perto o tronco parava de mirar e o cano apontava para outro lado)
         _ds.normalize();
         // erro em giro (eixo vertical) e elevação (eixo lateral) SEPARADOS: a rotação mínima entre dois vetores
         // mistura inclinação lateral e tombava o tronco para o lado do cano ao olhar para cima

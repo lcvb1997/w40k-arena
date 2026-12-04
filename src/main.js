@@ -135,7 +135,7 @@ function onMuzzle(origin, barrelDir, origin2 = null) {
 const _bd = new THREE.Vector3(), _mz = new THREE.Vector3();
 function coneBlast(origin) {
   _bd.copy(_aim).sub(origin);
-  if (_bd.length() < 2) camera.getWorldDirection(_bd);   // alvo colado no cano: usa a direção da câmera
+  if (_bd.length() < 0.3) camera.getWorldDirection(_bd);   // alvo colado no cano: usa a direção da câmera
   _bd.normalize();
   const r = projectiles.coneBlast(origin, _bd, WEAPONS[primary], battle.playerTeam || 'player', battle.playerUnit);
   wfx.fireBlast(primary, origin, r.to, r.hit, r.normal, CHAPTERS[chapterKey].side !== 'loyalist');

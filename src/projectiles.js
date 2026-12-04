@@ -26,6 +26,7 @@ function getSparkTex(plasma = false) {   // plasma: o mesmo clarão em azul-esve
   return t;
 }
 
+const HIT_SHRINK = 0.15;   // encolhe os colisores do cenário para tiros (ver solids.raycast)
 export class Projectiles {
   constructor(scene, world) {
     this.scene = scene;
@@ -63,7 +64,7 @@ export class Projectiles {
     const origin = camera.getWorldPosition(new THREE.Vector3());
     let best = 100;
     this.ray.set(origin, dir); this.ray.near = 0; this.ray.far = 200;
-    const wh = this.world.raycast(origin, dir, 200);
+    const wh = this.world.raycast(origin, dir, 200, HIT_SHRINK);
     if (wh) best = Math.min(best, wh.distance);
     for (const d of this.targets) { // o crosshair também "pega" os dummies
       if (!d.alive) continue;
@@ -101,7 +102,10 @@ export class Projectiles {
       }
     }
     const dir = target.clone().sub(origin);
-    if (dir.length() < 2) dir.copy(fallbackDir); // alvo colado no cano: usa a direção da câmera
+    // alvo colado no cano (<0,3 m) ou atrás dele: usa a direção da câmera. Antes o limite era 2 m e, de perto, o tiro seguia
+    // paralelo à câmera (o cano fica deslocado do ombro) e passava ao lado do inimigo
+    const dl = dir.length();
+    if (dl < 0.3 || dir.dot(fallbackDir) < 0.05 * dl) dir.copy(fallbackDir);
     dir.normalize();
     const g = new THREE.Group();
     const pl = !!(w && w.plasma), core = new THREE.Mesh(this.coreGeo, pl ? this.plasmaCoreMat : this.coreMat), trail = new THREE.Mesh(this.trailGeo, pl ? this.plasmaTrailMat : this.trailMat);
@@ -185,7 +189,7 @@ export class Projectiles {
       const b = this.bolts[i], p = b.g.position, step = SPEED * dt;
       // colisão ao longo do trecho percorrido neste quadro
       this.ray.set(p, b.dir); this.ray.near = 0; this.ray.far = step;
-      const wh = this.world.raycast(p, b.dir, step);
+      const wh = this.world.raycast(p, b.dir, step, HIT_SHRINK);
       let hitT = wh ? wh.distance : Infinity, normal = wh ? wh.normal : null;
       // alvos de treino (dummies): só levam dano dos tiros do jogador
       let hitTarget = null, hitUnit = null, headHit = false, hitAlly = false;

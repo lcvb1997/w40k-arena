@@ -52,7 +52,9 @@ export function createSolids() {
   }
 
   // primeiro acerto do raio (entrando por fora da caixa) até `far`; devolve { distance, point, normal } ou null
-  function raycast(o, d, far) {
+  // shrink > 0 (tiros): as caixas vêm de voxels de 0,4 m e sobram até ~0,2 m além da malha visível ("parede invisível");
+  // encolhe cada caixa até `shrink` por lado (nunca abaixo de ~0,2 m de espessura) para o tiro passar rente às quinas
+  function raycast(o, d, far, shrink = 0) {
     stamp++;
     let best = far, hit = null;
     let i = Math.floor(o.x / CELL), j = Math.floor(o.z / CELL);
@@ -69,12 +71,18 @@ export function createSolids() {
           c.q = stamp;
           // slab test (eixo a eixo; raio paralelo ao eixo só passa se a origem estiver entre as faces)
           let tmin = -Infinity, tmax = Infinity, ax = 0, sg = 1, t1, t2, a0, a1;
-          if (d.x !== 0) { t1 = (c.minX - o.x) * ix; t2 = (c.maxX - o.x) * ix; a0 = Math.min(t1, t2); a1 = Math.max(t1, t2); if (a0 > tmin) { tmin = a0; ax = 0; sg = t1 < t2 ? -1 : 1; } tmax = Math.min(tmax, a1); }
-          else if (o.x <= c.minX || o.x >= c.maxX) continue;
-          if (d.y !== 0) { t1 = (c.bottom - o.y) * iy; t2 = (c.top - o.y) * iy; a0 = Math.min(t1, t2); a1 = Math.max(t1, t2); if (a0 > tmin) { tmin = a0; ax = 1; sg = t1 < t2 ? -1 : 1; } tmax = Math.min(tmax, a1); }
-          else if (o.y <= c.bottom || o.y >= c.top) continue;
-          if (d.z !== 0) { t1 = (c.minZ - o.z) * iz; t2 = (c.maxZ - o.z) * iz; a0 = Math.min(t1, t2); a1 = Math.max(t1, t2); if (a0 > tmin) { tmin = a0; ax = 2; sg = t1 < t2 ? -1 : 1; } tmax = Math.min(tmax, a1); }
-          else if (o.z <= c.minZ || o.z >= c.maxZ) continue;
+          let mnX = c.minX, mxX = c.maxX, mnZ = c.minZ, mxZ = c.maxZ, mxY = c.top;
+          if (shrink > 0) {
+            const mx = Math.min(shrink, Math.max(0, (mxX - mnX - 0.2) / 2)), mz = Math.min(shrink, Math.max(0, (mxZ - mnZ - 0.2) / 2));
+            mnX += mx; mxX -= mx; mnZ += mz; mxZ -= mz;
+            mxY -= Math.min(shrink, Math.max(0, (c.top - c.bottom - 0.2) / 2));
+          }
+          if (d.x !== 0) { t1 = (mnX - o.x) * ix; t2 = (mxX - o.x) * ix; a0 = Math.min(t1, t2); a1 = Math.max(t1, t2); if (a0 > tmin) { tmin = a0; ax = 0; sg = t1 < t2 ? -1 : 1; } tmax = Math.min(tmax, a1); }
+          else if (o.x <= mnX || o.x >= mxX) continue;
+          if (d.y !== 0) { t1 = (c.bottom - o.y) * iy; t2 = (mxY - o.y) * iy; a0 = Math.min(t1, t2); a1 = Math.max(t1, t2); if (a0 > tmin) { tmin = a0; ax = 1; sg = t1 < t2 ? -1 : 1; } tmax = Math.min(tmax, a1); }
+          else if (o.y <= c.bottom || o.y >= mxY) continue;
+          if (d.z !== 0) { t1 = (mnZ - o.z) * iz; t2 = (mxZ - o.z) * iz; a0 = Math.min(t1, t2); a1 = Math.max(t1, t2); if (a0 > tmin) { tmin = a0; ax = 2; sg = t1 < t2 ? -1 : 1; } tmax = Math.min(tmax, a1); }
+          else if (o.z <= mnZ || o.z >= mxZ) continue;
           if (tmax >= tmin && tmin >= 0 && tmin < best) { best = tmin; hit = { c, ax, sg }; }
         }
       }
