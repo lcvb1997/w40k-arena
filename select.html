@@ -207,7 +207,7 @@
   #lbRoom { display:none; }
   #lobby .or { text-align:center; font-size:10px; letter-spacing:.2em; text-transform:uppercase; opacity:.55; margin:12px 0 8px; }
   #lobby .joinRow { display:flex; gap:8px; } #lobby .joinRow input { margin:0; text-transform:uppercase; letter-spacing:.3em; text-align:center; }
-  #lobby #lbCreate { width:100%; }
+  #lobby #lbCreate, #lobby #lbQuick { width:100%; }
   #lbCodeRow { display:flex; align-items:center; gap:8px; margin-bottom:10px; font-size:11px; letter-spacing:.15em; text-transform:uppercase; opacity:.9; }
   #lbCodeRow b { font-size:20px; letter-spacing:.3em; color:var(--gold); font-weight:normal; flex:1; }
   #lbCodeRow button { padding:6px 10px; font-size:10px; margin:0; }
@@ -278,6 +278,8 @@
   <div id="lobby">
     <h2>Multiplayer</h2>
     <div id="lbConnect">
+      <button id="lbQuick">Quick play</button>
+      <div class="or">or play with friends</div>
       <button id="lbCreate">Create room</button>
       <div class="or">or join a friend</div>
       <div class="joinRow"><input id="lbCode" maxlength="5" spellcheck="false" autocomplete="off" placeholder="ROOM CODE"><button id="lbJoin">Join</button></div>

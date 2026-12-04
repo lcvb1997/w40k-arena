@@ -737,14 +737,15 @@ function lobbyRender() {
 }
 let awaitRoomMode = false;
 async function lobbyEnter(how) {
-  awaitRoomMode = how === 'host';
-  $('lbErr').textContent = ''; $('lbJoin').disabled = $('lbCreate').disabled = true;
-  $(how === 'host' ? 'lbCreate' : 'lbJoin').textContent = 'Connecting…';
-  try { await (how === 'host' ? net.host(username, chapterKey) : net.join($('lbCode').value, username, chapterKey)); }
+  awaitRoomMode = how === 'host' || how === 'quick';
+  const btn = $(how === 'host' ? 'lbCreate' : how === 'quick' ? 'lbQuick' : 'lbJoin'), btnTxt = btn.textContent;
+  $('lbErr').textContent = ''; $('lbJoin').disabled = $('lbCreate').disabled = $('lbQuick').disabled = true;
+  btn.textContent = 'Connecting…';
+  try { await (how === 'host' ? net.host(username, chapterKey) : how === 'quick' ? net.quick(username, chapterKey, gameMode) : net.join($('lbCode').value, username, chapterKey)); }
   catch (e) { $('lbErr').textContent = e.message; }
-  if (how === 'host' && net.connected) net.send({ t: 'set', mode: gameMode }); else awaitRoomMode = false;   // a sala nasce com o modo escolhido no botão
-  $('lbCreate').textContent = 'Create room'; $('lbJoin').textContent = 'Join';
-  $('lbJoin').disabled = $('lbCreate').disabled = false; lobbyRender();
+  if (awaitRoomMode && net.connected && net.mode === 'host') net.send({ t: 'set', mode: gameMode }); else awaitRoomMode = false;   // a sala nasce com o modo escolhido no botão (quick: só se criou a sala; senão vale o da sala)
+  btn.textContent = btnTxt;
+  $('lbJoin').disabled = $('lbCreate').disabled = $('lbQuick').disabled = false; lobbyRender();
 }
 net.on('lobby', lobbyRender)
   .on('start', (m) => { if (state === 'menu' || state === 'over') { mp = true; matchMode = m.mode === 'conquest' ? 'conquest' : 'dm'; startPlay(); } })
@@ -774,6 +775,7 @@ net.on('lobby', lobbyRender)
     lobbyRender(); lobbyShow(true); $('lbErr').textContent = 'Disconnected (the room was closed)';
   });
 $('mpBtn').addEventListener('click', () => { if (state === 'menu') { lobbyShow(true); lobbyRender(); } });
+$('lbQuick').addEventListener('click', () => lobbyEnter('quick'));
 $('lbCreate').addEventListener('click', () => lobbyEnter('host'));
 $('lbJoin').addEventListener('click', () => lobbyEnter('join'));
 $('lbCode').addEventListener('keydown', (e) => { e.stopPropagation(); if (e.code === 'Enter' || e.code === 'NumpadEnter') lobbyEnter('join'); });

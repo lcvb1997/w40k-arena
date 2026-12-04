@@ -94,7 +94,7 @@ export class Net {
   _joinMsg(name, chapter) { return { t: 'join', name, chapter, paint: paintWire(chapter), weapon: loadWeaponChoice(), sidearm: loadSidearmChoice(), melee: loadMeleeChoice() }; }
 
   // --- você cria a sala (vira o servidor) ---
-  async host(name, chapter) {
+  async host(name, chapter, fixedCode) {   // fixedCode: sala pública (código fixo); se já existe, falha com 'Room taken'
     const done = this._begin(12000);
     done.catch(() => {});
     try {
@@ -103,9 +103,10 @@ export class Net {
       const room = this.room = new Room();
       let tries = 0;
       const open = () => {
-        const code = newCode(), peer = new Peer(PREFIX + code);
+        const code = fixedCode || newCode(), peer = new Peer(PREFIX + code);
         this.peer = peer;
         peer.on('error', (e) => {
+          if (e.type === 'unavailable-id' && fixedCode) return this._fail('Room taken');
           if (e.type === 'unavailable-id' && tries++ < 6) { try { peer.destroy(); } catch {} return open(); }
           if (this.pending) this._fail('Could not create the room (' + (e.type || 'network') + ')');
         });
@@ -147,6 +148,21 @@ export class Net {
       });
     } catch (e) { this._fail('Could not load the network module'); }
     return done;
+  }
+
+  // --- jogar numa sala qualquer: uma sala pública fixa por modo; entra se existir, senão cria ---
+  async quick(name, chapter, mode) {
+    const code = mode === 'conquest' ? 'PUBCQ' : 'PUBDM';
+    let last = null;
+    for (let i = 0; i < 4; i++) {
+      try { await this.join(code, name, chapter); return; }
+      catch (e) {
+        if (e.message !== 'Room not found') throw e;
+        try { await this.host(name, chapter, code); return; }
+        catch (e2) { if (e2.message !== 'Room taken') throw e2; last = e2; }   // alguém criou ao mesmo tempo: tenta entrar de novo
+      }
+    }
+    throw last || new Error('Could not find a room');
   }
 
   // --- servidor dedicado (opcional): sem migração, o servidor é a sala ---
